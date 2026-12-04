@@ -11,7 +11,7 @@
 </head>
 
 <body class="ed-body" data-page="editor">
-  <!-- 启动遮罩：Pyodide 运行时与内核加载进度 -->
+  <!-- 启动遮罩：内核加载进度 -->
   <div class="boot" id="boot">
     <h1>线路数据工坊</h1>
     <p id="boot-msg">正在加载…</p>
@@ -67,6 +67,7 @@
           <div class="ed-tabs" role="tablist">
             <button type="button" role="tab" data-view="map" class="active">线路图</button>
             <button type="button" role="tab" data-view="props">线路属性</button>
+            <button type="button" role="tab" data-view="through">跨线车次</button>
             <button type="button" role="tab" data-view="json">源码</button>
           </div>
         </div>
@@ -78,6 +79,8 @@
         </div>
 
         <div class="ed-view" id="view-props" hidden></div>
+
+        <div class="ed-view" id="view-through" hidden></div>
 
         <div class="ed-view" id="view-json" hidden>
           <div class="ed-json-actions">
@@ -233,13 +236,16 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js"></script>
+  <script src="js/core/models.js?v=js-core-2"></script>
+  <script src="js/core/engine.js?v=js-core-2"></script>
+  <script src="js/core/route-planner.js?v=js-core-2"></script>
+  <script src="js/core/api.js?v=js-core-2"></script>
   <script src="js/navigation.js"></script>
-  <script src="js/bridge.js"></script>
+  <script src="js/bridge.js?v=js-core-2"></script>
   <script src="js/data-api.js?v=site-messages-1"></script>
   <script src="js/line-branches.js"></script>
-  <script src="js/city-diff.js?v=dual-color-1"></script>
-  <script src="js/editor.js?v=dual-color-1"></script>
+  <script src="js/city-diff.js?v=through-editor-1"></script>
+  <script src="js/editor.js?v=through-editor-1"></script>
 </body>
 
 </html>

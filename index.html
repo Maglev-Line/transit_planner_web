@@ -129,15 +129,21 @@
     <div class="modal-head">
       <h3 id="readme-title">使用说明</h3>
       <span class="spacer"></span>
+      <button type="button" class="ghost ico-btn" id="btn-guide-toc" title="目录" aria-label="显示目录" aria-expanded="false" aria-controls="readme-toc">
+        <span class="ico ico-mono" style="--icon:url(assets/icons/book-open.svg)" aria-hidden="true"></span>
+      </button>
       <button type="button" class="ghost ico-btn" id="btn-guide-download" title="下载使用说明（Markdown）" aria-label="下载使用说明">
         <span class="ico ico-mono" style="--icon:url(assets/icons/download.svg)" aria-hidden="true"></span>
       </button>
       <button type="button" class="ghost" id="btn-guide-close" title="关闭">✕</button>
     </div>
     <div class="modal-body readme-scroll">
-      <article id="readme-preview" class="readme-markdown" aria-live="polite">
-        <p class="hint">正在加载说明…</p>
-      </article>
+      <div class="readme-layout" id="readme-layout">
+        <nav class="readme-toc" id="readme-toc" aria-label="使用说明目录"></nav>
+        <article id="readme-preview" class="readme-markdown" aria-live="polite">
+          <p class="hint">正在加载说明…</p>
+        </article>
+      </div>
     </div>
   </dialog>
 
@@ -157,7 +163,7 @@
           <b>新建</b>
           <span id="start-new-desc">从零开始编辑一份新的规划</span>
         </button>
-        <button type="button" class="start-action" id="start-recent">
+        <button type="button" class="start-action" id="start-recent" aria-expanded="false" aria-controls="recent-panel">
           <span class="sa-ico" aria-hidden="true"><img class="ico" src="assets/icons/clock.svg" alt=""></span>
           <b>最近</b>
           <span>继续编辑自动保存的草稿</span>
@@ -169,13 +175,20 @@
         </button>
       </div>
 
-      <div class="recent-panel" id="recent-panel" hidden>
-        <div class="recent-head">
-          <span>最近草稿</span>
-          <span class="spacer"></span>
-          <button type="button" class="ghost" id="btn-recent-back">收起</button>
+      <div class="recent-panel" id="recent-panel">
+        <div class="recent-panel-inner">
+          <div class="recent-head">
+            <span>最近草稿</span>
+            <span class="spacer"></span>
+            <button type="button" class="ghost r-clear" id="btn-recent-clear" title="清空浏览器中保存的全部草稿" aria-label="清空全部草稿">
+              <span class="ico ico-mono" style="--icon:url(assets/icons/trash.svg)" aria-hidden="true"></span> 清空
+            </button>
+            <button type="button" class="ghost ico-btn" id="btn-recent-back" title="收起最近草稿" aria-label="收起最近草稿">
+              <span class="ico ico-mono" style="--icon:url(assets/icons/chevron-up.svg)" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="recent-list" id="recent-list"></div>
         </div>
-        <div class="recent-list" id="recent-list"></div>
       </div>
     </div>
 
@@ -193,9 +206,9 @@
   <script src="js/data-api.js?v=site-messages-1"></script>
   <script src="js/drafts.js"></script>
   <script src="js/contact.js"></script>
-  <script src="js/markdown-preview.js"></script>
+  <script src="js/markdown-preview.js?v=guide-toc-1"></script>
   <script src="js/city-picker.js?v=city-picker-2"></script>
-  <script src="js/home.js?v=city-picker-2"></script>
+  <script src="js/home.js?v=guide-toc-1"></script>
 </body>
 
 </html>

@@ -1,0 +1,171 @@
+{
+  "city": "洛阳",
+  "region": "华中",
+  "version": "1.0",
+  "systems": [
+    "洛阳地铁系统"
+  ],
+  "lines": [
+    {
+      "id": "ly_m1",
+      "name": "洛阳地铁1号线",
+      "short_name": "1号线",
+      "type": "metro",
+      "color": "#E45CA7",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "红山",
+        "谷水",
+        "秦岭路",
+        "武汉路",
+        "长安路",
+        "上海市场",
+        "牡丹广场",
+        "七里河",
+        "王城公园",
+        "解放路",
+        "周王城广场",
+        "应天门",
+        "丽景门",
+        "洛邑古城",
+        "夹马营",
+        "启明南路·河南省洛阳正骨医院",
+        "塔湾",
+        "史家湾",
+        "杨湾"
+      ],
+      "travel_minutes": [
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0
+      ],
+      "headway_rush": 4.0,
+      "headway_normal": 8.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": false,
+      "directions": [
+        {
+          "label": "杨湾方向",
+          "terminal": "杨湾",
+          "reverse": false
+        },
+        {
+          "label": "红山方向",
+          "terminal": "红山",
+          "reverse": false
+        }
+      ],
+      "system": "洛阳地铁系统"
+    },
+    {
+      "id": "ly_m2",
+      "name": "洛阳地铁2号线",
+      "short_name": "2号线",
+      "type": "metro",
+      "color": "#77A92C",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "二乔路",
+        "邙岭",
+        "国花路",
+        "洛阳火车站",
+        "纱厂路",
+        "解放路",
+        "牡丹桥",
+        "文博园",
+        "隋唐园",
+        "体育中心",
+        "市民之家",
+        "开元湖",
+        "兴洛湖",
+        "龙门高铁站",
+        "八里堂"
+      ],
+      "travel_minutes": [
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0
+      ],
+      "headway_rush": 4.0,
+      "headway_normal": 8.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": false,
+      "directions": [
+        {
+          "label": "八里堂方向",
+          "terminal": "八里堂",
+          "reverse": false
+        },
+        {
+          "label": "二乔路方向",
+          "terminal": "二乔路",
+          "reverse": false
+        }
+      ],
+      "system": "洛阳地铁系统"
+    }
+  ],
+  "external_walks": {},
+  "transfers": [
+    [
+      {
+        "station": "洛阳火车站",
+        "system": "洛阳地铁系统"
+      },
+      {
+        "station": "洛阳",
+        "system": "国家铁路系统"
+      }
+    ],
+    [
+      {
+        "station": "龙门高铁站",
+        "system": "洛阳地铁系统"
+      },
+      {
+        "station": "洛阳龙门",
+        "system": "国家铁路系统"
+      }
+    ]
+  ],
+  "aliases": [],
+  "station_systems": {
+    "国家铁路系统": {
+      "type": "national_rail",
+      "stations": [
+        "洛阳",
+        "洛阳龙门"
+      ]
+    }
+  }
+}

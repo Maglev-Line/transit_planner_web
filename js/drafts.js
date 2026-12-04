@@ -134,6 +134,19 @@
     return true;
   }
 
+  /** 清空浏览器中保存的全部草稿（含旧版单草稿键）；返回清空的份数，失败返回 -1。 */
+  function clear() {
+    const store = read();
+    const count = store.plan.length + store.record.length;
+    try {
+      localStorage.removeItem(KEY);
+      localStorage.removeItem(LEGACY_PLAN_KEY);
+      return count;
+    } catch {
+      return -1;
+    }
+  }
+
   /** 把旧版单草稿键迁移成一份规划草稿（只迁移一次）。 */
   function migrateLegacy() {
     let legacy = null;
@@ -232,6 +245,7 @@
     save,
     create,
     remove,
+    clear,
     migrateLegacy,
     summarize,
     formatWhen,

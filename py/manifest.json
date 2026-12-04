@@ -23,7 +23,13 @@
     "深圳.json",
     "苏州.json",
     "南京.json",
-    "重庆.json"
+    "重庆.json",
+    "芜湖.json",
+    "贵阳.json",
+    "金华.json",
+    "南通.json",
+    "常州.json",
+    "洛阳.json"
   ],
   "cities": [
     {
@@ -77,6 +83,11 @@
       "region": "华中"
     },
     {
+      "name": "洛阳",
+      "file": "洛阳.json",
+      "region": "华中"
+    },
+    {
       "name": "深圳",
       "file": "深圳.json",
       "region": "华南"
@@ -102,8 +113,33 @@
       "region": "华东"
     },
     {
+      "name": "芜湖",
+      "file": "芜湖.json",
+      "region": "华东"
+    },
+    {
+      "name": "金华",
+      "file": "金华.json",
+      "region": "华东"
+    },
+    {
+      "name": "南通",
+      "file": "南通.json",
+      "region": "华东"
+    },
+    {
+      "name": "常州",
+      "file": "常州.json",
+      "region": "华东"
+    },
+    {
       "name": "重庆",
       "file": "重庆.json",
+      "region": "西南"
+    },
+    {
+      "name": "贵阳",
+      "file": "贵阳.json",
       "region": "西南"
     },
     {

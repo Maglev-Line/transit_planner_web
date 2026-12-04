@@ -935,12 +935,12 @@
       "ring": true,
       "directions": [
         {
-          "label": "顺时针(楚祥大道→楚祥大道)",
+          "label": "顺时针",
           "terminal": null,
           "reverse": false
         },
         {
-          "label": "逆时针(楚祥大道→楚祥大道)",
+          "label": "逆时针",
           "terminal": null,
           "reverse": true
         }

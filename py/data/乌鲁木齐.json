@@ -168,7 +168,7 @@
       "name": "乌鲁木齐BRT1号线",
       "short_name": "BRT1号线",
       "type": "bus",
-      "color": "#1D6FB8",
+      "color": "#54C0FF",
       "color2": "",
       "operator": "乌鲁木齐公交集团",
       "stations": [
@@ -240,7 +240,7 @@
       "name": "乌鲁木齐BRT2号线",
       "short_name": "BRT2号线",
       "type": "bus",
-      "color": "#1D6FB8",
+      "color": "#54C0FF",
       "color2": "",
       "operator": "乌鲁木齐公交集团",
       "stations": [
@@ -342,7 +342,7 @@
       "name": "乌鲁木齐BRT4号线",
       "short_name": "BRT4号线",
       "type": "bus",
-      "color": "#1D6FB8",
+      "color": "#54C0FF",
       "color2": "",
       "operator": "乌鲁木齐公交集团",
       "stations": [
@@ -410,7 +410,7 @@
       "name": "乌鲁木齐BRT5号线",
       "short_name": "BRT5号线",
       "type": "bus",
-      "color": "#1D6FB8",
+      "color": "#54C0FF",
       "color2": "",
       "operator": "乌鲁木齐公交集团",
       "stations": [
@@ -502,7 +502,7 @@
       "name": "乌鲁木齐BRT6号线",
       "short_name": "BRT6号线",
       "type": "bus",
-      "color": "#1D6FB8",
+      "color": "#54C0FF",
       "color2": "",
       "operator": "乌鲁木齐公交集团",
       "stations": [
@@ -576,7 +576,7 @@
       "name": "乌鲁木齐BRT7号线",
       "short_name": "BRT7号线",
       "type": "bus",
-      "color": "#1D6FB8",
+      "color": "#54C0FF",
       "color2": "",
       "operator": "乌鲁木齐公交集团",
       "stations": [
@@ -638,7 +638,7 @@
       "name": "乌鲁木齐BRT8号线",
       "short_name": "BRT8号线",
       "type": "bus",
-      "color": "#1D6FB8",
+      "color": "#54C0FF",
       "color2": "",
       "operator": "乌鲁木齐公交集团",
       "stations": [
@@ -712,7 +712,7 @@
       "name": "乌鲁木齐BRT9号线",
       "short_name": "BRT9号线",
       "type": "bus",
-      "color": "#1D6FB8",
+      "color": "#54C0FF",
       "color2": "",
       "operator": "乌鲁木齐公交集团",
       "stations": [

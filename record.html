@@ -11,6 +11,14 @@
 </head>
 
 <body class="record-body">
+  <!-- 启动遮罩：加载所选城市的线路库（仅在使用数据库线路时出现） -->
+  <div class="boot" id="rec-boot" hidden>
+    <h1 id="rec-boot-title">记录模式</h1>
+    <p id="rec-boot-msg">正在加载线路库…</p>
+    <div class="bar"><div id="rec-boot-bar"></div></div>
+    <p class="boot-tip">正在加载线路数据，请稍候…</p>
+  </div>
+
   <div class="topstack">
     <header class="topbar record-topbar">
       <div class="topbar-row topbar-row-primary">
@@ -315,15 +323,20 @@
 
   <div class="toast" id="rec-toast" hidden></div>
 
-  <!-- 规划内核：记录页按需加载（打开数据库线路录入时才下载 Pyodide） -->
-  <script src="js/bridge.js"></script>
+  <!-- 规划内核：纯 JS 实现（js/core），记录页按需启动 -->
+  <script src="js/core/models.js?v=js-core-2"></script>
+  <script src="js/core/engine.js?v=js-core-2"></script>
+  <script src="js/core/route-planner.js?v=js-core-2"></script>
+  <script src="js/core/api.js?v=js-core-2"></script>
+  <script src="js/bridge.js?v=js-core-2"></script>
   <script src="js/line-branches.js"></script>
-  <script src="js/line-library.js?v=dual-color-1"></script>
+  <script src="js/line-library.js?v=dir-stops-1"></script>
   <script src="js/drafts.js"></script>
+  <script src="js/line-cache.js"></script>
   <script src="js/contact.js"></script>
-  <script src="js/city-picker.js?v=city-picker-2"></script>
+  <script src="js/city-picker.js?v=city-picker-4"></script>
   <script src="js/pdf-export.js?v=pdf-export-1"></script>
-  <script src="js/record.js"></script>
+  <script src="js/record.js?v=multi-city-1"></script>
 </body>
 
 </html>

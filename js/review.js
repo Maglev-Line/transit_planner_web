@@ -292,7 +292,9 @@
         <b class="rv-city">${esc(item.city)}</b>
         <span class="rv-time">提交于 ${fmtTime(item.createdAt)}</span>
         <div class="spacer"></div>
-        <button type="button" class="ghost" data-act="toggle">展开差异 <span class="ico ico-mono" style="--icon:url(assets/icons/chevron-down.svg)" aria-hidden="true"></span></button>
+        <button type="button" class="ghost ico-btn" data-act="toggle" title="展开差异" aria-label="展开差异" aria-expanded="false">
+          <span class="ico ico-mono" style="--icon:url(assets/icons/chevron-down.svg)" aria-hidden="true"></span>
+        </button>
       </div>
       <p class="rv-desc">${esc(item.summary)}</p>
       <div class="rv-facts">
@@ -333,7 +335,9 @@
           <b class="rv-city">${esc(city.name)}</b>
           <span class="rv-time">更新于 ${fmtTime(city.updatedAt)}</span>
           <div class="spacer"></div>
-          <button type="button" class="ghost" data-act="toggle">展开差异 <span class="ico ico-mono" style="--icon:url(assets/icons/chevron-down.svg)" aria-hidden="true"></span></button>
+          <button type="button" class="ghost ico-btn" data-act="toggle" title="展开差异" aria-label="展开差异" aria-expanded="false">
+            <span class="ico ico-mono" style="--icon:url(assets/icons/chevron-down.svg)" aria-hidden="true"></span>
+          </button>
         </div>
         <p class="rv-desc">${esc(city.summary || "（无说明）")}</p>
         <div class="rv-facts">
@@ -535,13 +539,21 @@
   async function toggleDetail(card) {
     const detail = card.querySelector(".rv-detail");
     const button = card.querySelector('[data-act="toggle"]');
+    const setToggle = (open) => {
+      if (!button) return;
+      const label = open ? "收起差异" : "展开差异";
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      button.setAttribute("aria-expanded", String(open));
+      button.innerHTML = `<span class="ico ico-mono" style="--icon:url(assets/icons/${open ? "chevron-up" : "chevron-down"}.svg)" aria-hidden="true"></span>`;
+    };
     if (!detail.hidden) {
       detail.hidden = true;
-      if (button) button.innerHTML = '展开差异 <span class="ico ico-mono" style="--icon:url(assets/icons/chevron-down.svg)" aria-hidden="true"></span>';
+      setToggle(false);
       return;
     }
     detail.hidden = false;
-    if (button) button.innerHTML = '收起差异 <span class="ico ico-mono" style="--icon:url(assets/icons/chevron-up.svg)" aria-hidden="true"></span>';
+    setToggle(true);
     if (detail.dataset.loaded === "1") return;
     detail.innerHTML = `<p class="hint">正在加载差异…</p>`;
 

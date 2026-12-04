@@ -130,7 +130,7 @@
       "name": "兰州BRT1路",
       "short_name": "BRT1路",
       "type": "bus",
-      "color": "#1D6FB8",
+      "color": "#54C0FF",
       "color2": "",
       "operator": "兰州公交集团",
       "stations": [
@@ -190,7 +190,7 @@
       "name": "兰州BRT2路",
       "short_name": "BRT2路",
       "type": "bus",
-      "color": "#1D6FB8",
+      "color": "#54C0FF",
       "color2": "",
       "operator": "兰州公交集团",
       "stations": [

@@ -58,14 +58,35 @@
       </div>`;
   }
 
-  /** 每个方向自己的停靠站表（上下行不一致时）。未声明的方向按站表停靠全部车站。 */
-  function skipRows(line) {
-    const stops = line?.directionSkips;
-    if (!stops || typeof stops !== "object") return "";
-    return Object.entries(stops)
-      .filter(([, stations]) => Array.isArray(stations) && stations.length)
-      .map(([direction, stations]) => `<div class="kv">「${esc(direction)}」停靠 ${stations.length} 站：${esc(stations.join("、"))}</div>`)
-      .join("");
+  /**
+   * 上下行停靠站不一致的线路：各方向单独一段站表（含区间时长）。
+   * 只被本方向停靠的车站加 `only` 标记，方便对照两个方向的差别。
+   */
+  function directionTables(line) {
+    const dirs = Array.isArray(line?.directionStops) ? line.directionStops : [];
+    if (!dirs.length) return "";
+    const sets = dirs.map((dir) => new Set((dir.stops || []).map((row) => row.station)));
+    const fmt = (n) => `${Number(Number(n).toFixed(1))}`;
+    return `<div class="dir-stops">${dirs.map((dir, index) => {
+      const stops = Array.isArray(dir.stops) ? dir.stops : [];
+      const others = sets.filter((_, i) => i !== index);
+      const chain = stops.map((row) => {
+        const only = row.station && others.length && others.every((set) => !set.has(row.station));
+        return `<span class="st${only ? " only" : ""}">${esc(row.station)}</span>`
+          + (row.minutes ? `<span class="seg-min">${esc(fmt(row.minutes))}′</span>` : "");
+      }).join("");
+      const total = stops.reduce((sum, row) => sum + (Number(row.minutes) || 0), 0);
+      const skipped = Array.isArray(dir.skipped) ? dir.skipped : [];
+      return `
+        <div class="dir-stop">
+          <div class="dir-stop-head">
+            <b>「${esc(dir.label)}」</b>
+            <span class="dir-stop-count">停靠 ${stops.length} 站 · 全程 ${esc(fmt(total))} 分钟</span>
+          </div>
+          <div class="station-chain">${chain}</div>
+          ${skipped.length ? `<div class="dir-skip">本方向不停靠：${esc(skipped.join("、"))}</div>` : ""}
+        </div>`;
+    }).join("")}</div>`;
   }
 
   /** 线路详情：站表 + 区间时长，附系统、方向、班次等信息。 */
@@ -76,6 +97,7 @@
       return `<span class="st">${esc(station)}</span>${seg}`;
     }).join("");
     const services = servicesOf(line);
+    const dirTables = directionTables(line);
     return `
       <div class="kv"><b>${esc(line.name)}</b><span class="tag">${esc(line.typeLabel)}</span></div>
       ${line.system ? `<div class="kv">系统：${esc(systemLabel(line.system))}</div>` : ""}
@@ -84,8 +106,7 @@
       ${line.operator ? `<div class="kv">运营：${esc(line.operator)}</div>` : ""}
       ${line.ring ? '<div class="kv">环线（首尾闭合）</div>' : ""}
       ${services.length ? `<div class="kv">快车：${services.map((svc) => `${esc(svc.name)}（停 ${(svc.stops || []).length} 站）`).join(" / ")}</div>` : ""}
-      ${skipRows(line)}
-      <div class="station-chain">${chain}</div>
+      ${dirTables || `<div class="station-chain">${chain}</div>`}
       ${prefillHint ? `<p class="hint" style="margin:6px 0 0">${esc(prefillHint)}</p>` : ""}`;
   }
 

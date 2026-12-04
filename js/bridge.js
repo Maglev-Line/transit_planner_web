@@ -1,43 +1,24 @@
-/* Pyodide 桥接层
+/* 内核桥接层
  *
- * 职责：把共享规划内核（py/transit_planner/**，由 tools/sync_core.py 同步）与城市数据
- * 加载进浏览器版 Python 运行时，并把 web_api 的 JSON 接口转发给界面层。
+ * 职责：把 js/core/* 的纯 JS 内核与城市数据接到界面层，并把 api_* 接口的
+ * JSON 结果转发给界面（与先前 Pyodide 版本保持同一套 window.TP 接口）。
  *
  * 注意：这里**不实现任何业务规则**。分段时长、经停站、换乘判定、付费区分组、票价合计
- * 全部由 Python 侧 `transit_planner.core.engine` 计算。
+ * 全部由 `TPCore.api`（对应 py/web_api.py 的 JS 实现）计算。
  */
-(() => {
+(function (root) {
   "use strict";
 
-  const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.27.2/full/";
-  const PY_ROOT = "/py";          // 内核在虚拟文件系统中的位置
-  const DATA_ROOT = "/data";      // 城市数据（CityLibrary 的数据目录）
   const AUTHORITATIVE_CITY_DATA = new Set(["上海", "深圳"]);
 
-  let pyodide = null;
-  let pyodideScriptPromise = null;
+  let ready = false;
 
-  function loadPyodideScript() {
-    if (typeof window.loadPyodide === "function") return Promise.resolve();
-    if (!pyodideScriptPromise) {
-      pyodideScriptPromise = new Promise((resolve, reject) => {
-        const script = document.createElement("script");
-        script.src = `${PYODIDE_URL}pyodide.js`;
-        script.onload = () => {
-          if (typeof window.loadPyodide !== "function") {
-            reject(new Error("Pyodide 脚本已加载，但运行时入口不可用"));
-            return;
-          }
-          resolve();
-        };
-        script.onerror = () => {
-          pyodideScriptPromise = null;
-          reject(new Error("加载 Pyodide 失败，请检查网络连接后重试"));
-        };
-        document.head.appendChild(script);
-      });
+  function core() {
+    const instance = root.TPCore;
+    if (!instance || !instance.api) {
+      throw new Error("规划内核未加载（js/core/*.js）");
     }
-    return pyodideScriptPromise;
+    return instance;
   }
 
   async function fetchText(url) {
@@ -46,77 +27,47 @@
     return res.text();
   }
 
-  function writeFile(path, text) {
-    pyodide.FS.writeFile(path, text, { encoding: "utf8" });
+  async function fetchJson(url, cache = "no-cache") {
+    const res = await fetch(url, { cache });
+    if (!res.ok) throw new Error(`加载 ${url} 失败（HTTP ${res.status}）`);
+    return res.json();
   }
 
-  /** 调用 Python 接口并解析返回的 JSON。 */
+  /** 调用内核接口并解析返回的 JSON。 */
   function call(name, ...args) {
-    if (!pyodide) throw new Error("正在加载，请稍候");
-    const module = pyodide.globals.get("web_api");
-    const fn = module[name];
-    if (!fn) throw new Error(`功能尚未就绪：${name}`);
-    const raw = fn(...args);
-    return JSON.parse(String(raw));
+    const instance = core();
+    const fn = instance.api[name];
+    if (typeof fn !== "function") throw new Error(`功能尚未就绪：${name}`);
+    return JSON.parse(fn(...args));
   }
 
   /**
-   * 启动运行时。城市数据不再在启动时全部写入虚拟文件系统，
-   * 而是由 loadCity / cityJson 按需拉取所选城市的文件。
+   * 启动内核。城市数据不在这里全部载入，由 loadCity / cityJson 按需拉取所选城市的数据文件。
    * @param {(msg: string, ratio: number) => void} onProgress 进度回调（0~1）
    */
   async function boot(onProgress = () => {}) {
-    onProgress("正在加载…", 0.05);
-    await loadPyodideScript();
-    pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
-
-    onProgress("正在读取数据清单…", 0.35);
-    const manifest = JSON.parse(await fetchText("py/manifest.json"));
-    TP.manifest = manifest;
+    const instance = core();
+    onProgress("正在读取数据清单…", 0.25);
+    const manifest = await fetchJson("py/manifest.json");
+    root.TP.manifest = manifest;
     buildCityIndex(manifest);
+    instance.data.setManifest(manifest);
 
-    const coreUrls = manifest.coreFiles.map((rel) => `py/${rel}`);
-    const urls = [...coreUrls, "py/web_api.py", "py/route_planner.py"];
-
-    let done = 0;
-    const texts = await Promise.all(
-      urls.map(async (url) => {
-        const text = await fetchText(url);
-        done += 1;
-        onProgress(`正在加载内核（${done}/${urls.length}）…`, 0.35 + 0.5 * (done / urls.length));
-        return text;
-      })
-    );
-
-    onProgress("正在准备…", 0.9);
-    pyodide.FS.mkdirTree(`${PY_ROOT}/transit_planner/core`);
-    pyodide.FS.mkdirTree(DATA_ROOT);
-    pyodide.FS.writeFile(`${PY_ROOT}/manifest.json`, JSON.stringify(manifest));
-
-    coreUrls.forEach((url, i) => {
-      const rel = manifest.coreFiles[i];
-      writeFile(`${PY_ROOT}/${rel}`, texts[i]);
-    });
-    writeFile(`${PY_ROOT}/web_api.py`, texts[coreUrls.length]);
-    writeFile(`${PY_ROOT}/route_planner.py`, texts[coreUrls.length + 1]);
-
-    pyodide.runPython(`import sys\nif "${PY_ROOT}" not in sys.path:\n    sys.path.insert(0, "${PY_ROOT}")`);
-
-    // 社区审核通过的覆盖数据：记录在内存里，加载对应城市时再写入 /data
-    onProgress("正在同步审核通过的线路数据…", 0.94);
+    onProgress("正在同步审核通过的线路数据…", 0.7);
     await applyPublishedOverrides();
 
-    pyodide.runPython("import web_api");
-
+    onProgress("正在启动内核…", 0.95);
+    ready = true;
+    const info = call("api_init");
     onProgress("加载完成", 1);
-    return call("api_init");
+    return info;
   }
 
   // ---------------- 城市数据按需加载 ----------------
 
   /** 城市名 → { file, parts }；清单里没有的城市按「城市名.json」处理。 */
   const cityIndex = new Map();
-  /** 已写入虚拟文件系统的数据文件（避免重复下载）。 */
+  /** 已交给内核的数据文件（避免重复下载）。 */
   const loadedDataFiles = new Set();
   /** 审核通过的覆盖数据：stem → doc */
   const publishedDocs = {};
@@ -154,17 +105,50 @@
     return [...files];
   }
 
-  /** 把某城市（同城组合则为组成城市）的数据文件写入虚拟文件系统，只下载一次。 */
+  function cityUpdates(names) {
+    const result = [];
+    const seenFiles = new Set();
+    const combined = root.TPCore?.CityLibrary?.COMBINED_CITIES || {};
+    const visit = (name, rootName, visited) => {
+      if (visited.has(name)) return;
+      visited.add(name);
+      const entry = cityIndex.get(name);
+      const parts = entry?.parts?.length ? entry.parts : (combined[name] || []);
+      if (parts.length) {
+        parts.forEach((part) => visit(part, rootName, visited));
+        return;
+      }
+      const file = entry?.file || `${name}.json`;
+      const stem = file.replace(/\.json$/i, "");
+      if (seenFiles.has(stem)) return;
+      seenFiles.add(stem);
+      const published = root.TP.published?.[stem];
+      result.push({
+        city: name,
+        selectedCity: rootName,
+        updatedAt: published?.updatedAt || root.TP.manifest?.dataUpdatedAt?.[stem] || "",
+        source: published?.updatedAt ? "在线审核" : "GitHub",
+      });
+    };
+    for (const name of Array.isArray(names) ? names : [names]) {
+      const city = String(name || "").trim();
+      if (city) visit(city, city, new Set());
+    }
+    return result;
+  }
+
+  /** 把某城市（同城组合则为组成城市）的数据交给内核，只下载一次。 */
   async function ensureCityData(name) {
     if (!name) return;
+    const instance = core();
     for (const file of cityFilesOf(name)) {
       if (loadedDataFiles.has(file)) continue;
       const stem = file.replace(/\.json$/i, "");
       const override = publishedDocs[stem];
       if (override && !AUTHORITATIVE_CITY_DATA.has(stem)) {
-        writeFile(`${DATA_ROOT}/${file}`, JSON.stringify(override, null, 2));
+        instance.data.setCityDoc(stem, JSON.parse(JSON.stringify(override)));
       } else {
-        writeFile(`${DATA_ROOT}/${file}`, await fetchText(`py/data/${file}`));
+        instance.data.setCityDoc(stem, JSON.parse(await fetchText(`py/data/${file}`)));
       }
       loadedDataFiles.add(file);
     }
@@ -175,15 +159,13 @@
    * 规划器照常使用内置数据。
    */
   async function applyPublishedOverrides() {
-    TP.published = {};
-    TP.backendAvailable = false;
+    root.TP.published = {};
+    root.TP.backendAvailable = false;
     for (const key of Object.keys(publishedDocs)) delete publishedDocs[key];
     try {
-      const res = await fetch("/api/cities", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await fetchJson("/api/cities", "no-store");
       if (!data?.ok || !data.cities) return;
-      TP.backendAvailable = true;
+      root.TP.backendAvailable = true;
       for (const [name, entry] of Object.entries(data.cities)) {
         // 城市名即数据文件名：拒绝任何路径分隔符，避免写到 /data 之外
         if (!name || /[\\/]/.test(name) || name.includes("..")) continue;
@@ -191,7 +173,7 @@
         if (!doc || typeof doc !== "object") continue;
         if (AUTHORITATIVE_CITY_DATA.has(name)) continue;
         publishedDocs[name] = doc;
-        TP.published[name] = {
+        root.TP.published[name] = {
           updatedAt: entry.updatedAt || "",
           submissionId: entry.submissionId || "",
           summary: entry.summary || "",
@@ -209,22 +191,21 @@
   /** 启动内核；重复调用复用同一次启动（运转记录等页面按需调用）。 */
   function ensure(onProgress = () => {}) {
     if (!bootPromise) {
-      bootPromise = boot(onProgress).catch((err) => {
+      bootPromise = boot(onProgress).catch((error) => {
         bootPromise = null;
-        throw err;
+        throw error;
       });
     }
     return bootPromise;
   }
 
-  window.TP = {
+  root.TP = {
     boot: ensure,
     ensure,
-    get ready() { return Boolean(pyodide); },
+    get ready() { return ready; },
     published: {},
     backendAvailable: false,
     manifest: null,
-    get pyodide() { return pyodide; },
 
     // ---- 内核接口（全部返回已解析的 JSON）----
     init: () => call("api_init"),
@@ -237,12 +218,29 @@
       }
       return call("api_load_city", name);
     },
+    loadCities: async (names) => {
+      const selected = [...new Set((Array.isArray(names) ? names : []).map(String).filter(Boolean))];
+      if (selected.length < 2) return root.TP.loadCity(selected[0] || "");
+      try {
+        for (const name of selected) await ensureCityData(name);
+      } catch (err) {
+        return { ok: false, error: `加载城市数据失败：${err.message || err}` };
+      }
+      return call("api_load_cities", JSON.stringify(selected));
+    },
+    cityUpdates,
     line: (lineId) => call("api_line", lineId),
     stations: () => call("api_stations"),
     searchLines: (keyword) => call("api_search_lines", keyword, 30),
-    pickDirection: (lineId, from, to, service = "") => call("api_pick_direction", lineId, from, to, service || ""),
-    reachable: (lineId, direction, from, service = "") => call("api_reachable", lineId, direction, from, service || ""),
-    reachableAny: (lineId, from, service = "") => call("api_reachable_any", lineId, from, service || ""),
+    pickDirection: (lineId, from, to, service = "") => (
+      call("api_pick_direction", lineId, from, to, service || "")
+    ),
+    reachable: (lineId, direction, from, service = "") => (
+      call("api_reachable", lineId, direction, from, service || "")
+    ),
+    reachableAny: (lineId, from, service = "") => (
+      call("api_reachable_any", lineId, from, service || "")
+    ),
     transferHints: (station, excludeLineId) => call("api_transfer_hints", station, excludeLineId || ""),
     planRoutes: (params) => call("api_plan_routes", JSON.stringify(params || {})),
     evaluate: (trip) => call("api_evaluate", JSON.stringify(trip)),
@@ -255,7 +253,7 @@
       if (name) {
         try {
           await ensureCityData(name);
-        } catch (err) {
+        } catch {
           return { ok: false, error: `未找到城市数据文件：${name}.json` };
         }
       }
@@ -266,4 +264,4 @@
     // ---- 城市目录（地区 / 组成城市）----
     get cityCatalog() { return [...cityIndex.entries()].map(([name, v]) => ({ name, ...v })); },
   };
-})();
+})(typeof globalThis !== "undefined" ? globalThis : this);

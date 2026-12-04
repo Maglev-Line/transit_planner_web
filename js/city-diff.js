@@ -218,6 +218,58 @@
     return result;
   }
 
+  const THROUGH_FIELDS = [
+    ["name", "交路名称"],
+    ["short_name", "简称"],
+    ["type", "交通类型"],
+    ["color", "主色"],
+    ["color2", "副色"],
+    ["operator", "运营方"],
+    ["headway_rush", "高峰间隔"],
+    ["headway_normal", "平峰间隔"],
+  ];
+
+  function diffThroughServices(beforeList, afterList) {
+    const before = new Map((beforeList || []).filter((svc) => svc && svc.id).map((svc) => [svc.id, svc]));
+    const after = new Map((afterList || []).filter((svc) => svc && svc.id).map((svc) => [svc.id, svc]));
+    const added = [];
+    const removed = [];
+    const changed = [];
+    const summaryOf = (svc) => ({
+      id: svc.id,
+      name: svc.name || svc.id,
+      segmentCount: (svc.segments || []).length,
+      expressCount: (svc.express || []).length,
+    });
+    after.forEach((svc, id) => {
+      if (!before.has(id)) {
+        added.push(summaryOf(svc));
+        return;
+      }
+      const prev = before.get(id);
+      const fields = [];
+      THROUGH_FIELDS.forEach(([key, label]) => {
+        const a = JSON.stringify(prev[key] ?? "");
+        const b = JSON.stringify(svc[key] ?? "");
+        if (a !== b) fields.push({ label, before: String(prev[key] ?? "—"), after: String(svc[key] ?? "—") });
+      });
+      const segmentsChanged = JSON.stringify(prev.segments || []) !== JSON.stringify(svc.segments || []);
+      const expressChanged = JSON.stringify(prev.express || []) !== JSON.stringify(svc.express || []);
+      if (fields.length || segmentsChanged || expressChanged) {
+        changed.push({ ...summaryOf(svc), beforeName: prev.name || id, fields, segmentsChanged, expressChanged });
+      }
+    });
+    before.forEach((svc, id) => {
+      if (!after.has(id)) removed.push(summaryOf(svc));
+    });
+    return {
+      added,
+      removed,
+      changed,
+      counts: { added: added.length, removed: removed.length, changed: changed.length },
+    };
+  }
+
   function diffSystems(beforeSystems, afterSystems) {
     const before = new Set((beforeSystems || []).map(String));
     const after = new Set((afterSystems || []).map(String));
@@ -227,10 +279,11 @@
     };
   }
 
-  function buildSummary({ isNew, city, meta, systems, lines, groups, walks }) {
+  function buildSummary({ isNew, city, meta, systems, lines, groups, walks, through }) {
     const parts = [];
     if (isNew) {
       parts.push(`新建城市「${city}」：${lines.counts.addedLines} 条线路`);
+      if (through.added.length) parts.push(`${through.added.length} 条跨线交路`);
       if (systems.added.length) parts.push(`${systems.added.length} 个线路系统`);
       return parts.join("，");
     }
@@ -248,6 +301,8 @@
     if (groupChanges) parts.push(`换乘关系 ${groupChanges} 项变更`);
     const walkChanges = walks.added.length + walks.removed.length + walks.changed.length;
     if (walkChanges) parts.push(`站外步行 ${walkChanges} 项变更`);
+    const throughChanges = through.added.length + through.removed.length + through.changed.length;
+    if (throughChanges) parts.push(`跨线交路 ${throughChanges} 项变更`);
     if (!parts.length && meta.length) parts.push("仅修改城市基本信息");
     if (!parts.length) parts.push("数据没有变化");
     return parts.join("，");
@@ -270,8 +325,9 @@
     };
     const systems = diffSystems(b.systems, n.systems);
     const walks = diffWalks(b.external_walks, n.external_walks);
-    const summary = buildSummary({ isNew, city: n.city || b.city || "未命名", meta, systems, lines, groups, walks });
-    return { isNew, meta, systems, lines, groups, walks, summary };
+    const through = diffThroughServices(b.through_services || [], n.through_services || []);
+    const summary = buildSummary({ isNew, city: n.city || b.city || "未命名", meta, systems, lines, groups, walks, through });
+    return { isNew, meta, systems, lines, groups, walks, through, summary };
   }
 
   // ---------------- HTML 渲染 ----------------
@@ -315,6 +371,9 @@
       result.lines.added.forEach((line) => {
         blocks.push(`<div class="diff-line"><div class="diff-line-head"><b>${esc(line.name)}</b><span class="tag">${esc(line.id)}</span><span class="hint">${line.stationCount} 站</span></div></div>`);
       });
+      result.through.added.forEach((service) => {
+        blocks.push(`<div class="diff-line"><div class="diff-line-head"><b>${esc(service.name)}</b><span class="tag">${esc(service.id)}</span><span class="hint">跨线交路 · ${service.segmentCount} 段${service.expressCount ? ` · ${service.expressCount} 个车次` : ""}</span></div></div>`);
+      });
       return `<div class="diff">${blocks.join("")}</div>`;
     }
 
@@ -352,6 +411,23 @@
       group.removed.forEach((g) => groupBlocks.push(`<li class="del">－ ${esc(label)}：${esc(groupLabel(g))}</li>`));
     });
     if (groupBlocks.length) blocks.push(`<ul class="diff-ops">${groupBlocks.join("")}</ul>`);
+
+    const throughBlocks = [];
+    result.through.added.forEach((service) => throughBlocks.push(
+      `<li class="add">＋ 跨线交路：${esc(service.name)} <span class="hint">${service.segmentCount} 段${service.expressCount ? ` · ${service.expressCount} 个车次` : ""}</span></li>`,
+    ));
+    result.through.removed.forEach((service) => throughBlocks.push(
+      `<li class="del">－ 跨线交路：${esc(service.name)} <span class="hint">${service.segmentCount} 段</span></li>`,
+    ));
+    result.through.changed.forEach((service) => {
+      const detail = [
+        ...service.fields.map((field) => `${field.label}：${field.before} → ${field.after}`),
+        service.segmentsChanged ? "区段有变化" : "",
+        service.expressChanged ? "车次 / 车种有变化" : "",
+      ].filter(Boolean).join("；");
+      throughBlocks.push(`<li class="rename">跨线交路 ${esc(service.name)}：${esc(detail)}</li>`);
+    });
+    if (throughBlocks.length) blocks.push(`<ul class="diff-ops">${throughBlocks.join("")}</ul>`);
 
     const walkBlocks = [];
     result.walks.added.forEach((w) => walkBlocks.push(`<li class="add">＋ 站外步行 ${esc(w.key)}：${esc(w.after)} 分钟</li>`));

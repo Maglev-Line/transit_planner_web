@@ -46,10 +46,33 @@
       || isTable(lines, index);
   }
 
+  function slugify(text) {
+    return String(text)
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/\*\*([^*]+)\*\*/g, "$1")
+      .replace(/\*([^*]+)\*/g, "$1")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/[\\/:*?"<>|#%&{}$!'@+=~^]/g, "")
+      .replace(/\s+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "section";
+  }
+
   function render(markdown) {
     const lines = String(markdown).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
     const out = [];
+    const usedIds = new Set();
     let i = 0;
+
+    /** 标题锚点：同名标题依次加序号，便于目录跳转。 */
+    function headingId(text) {
+      const base = slugify(text);
+      let id = base;
+      let n = 2;
+      while (usedIds.has(id)) id = `${base}-${n++}`;
+      usedIds.add(id);
+      return id;
+    }
 
     while (i < lines.length) {
       const line = lines[i];
@@ -69,7 +92,8 @@
       const heading = line.match(/^\s*(#{1,6})\s+(.+?)\s*#*\s*$/);
       if (heading) {
         const level = heading[1].length;
-        out.push(`<h${level}>${renderInline(heading[2])}</h${level}>`);
+        const text = heading[2];
+        out.push(`<h${level} id="${esc(headingId(text))}">${renderInline(text)}</h${level}>`);
         i += 1;
         continue;
       }

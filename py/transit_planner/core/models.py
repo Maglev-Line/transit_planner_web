@@ -679,6 +679,13 @@ class CityLibrary:
             for service in line.express:
                 service.stops = [names.get(station, station) for station in service.stops]
 
+        for service in city.through_services:
+            for section in service.segments:
+                section.from_station = names.get(section.from_station, section.from_station)
+                section.to_station = names.get(section.to_station, section.to_station)
+            for express in service.express:
+                express.stops = [names.get(station, station) for station in express.stops]
+
         city.transfers = [
             [
                 TransferEndpoint(
@@ -701,6 +708,8 @@ class CityLibrary:
         merged = City(name=key, region="同城组合", version="1.0")
         index_by_id: dict[str, int] = {}
         index_by_name: dict[str, int] = {}
+        line_id_map: dict[tuple[str, str], str] = {}
+        pending_through: list[tuple[str, ThroughService]] = []
         loaded_stems: set[str] = set()
         parts: list[tuple[str, City]] = []
         for part in self.COMBINED_CITIES[key]:
@@ -752,6 +761,7 @@ class CityLibrary:
                 qualified_names.setdefault(station, set()).add(qualified)
             self._qualify_stations(c, isolated_names)
             for ln in c.lines:
+                original_id = ln.id
                 idx = index_by_id.get(ln.id)
                 if idx is None and ln.name.strip():
                     idx = index_by_name.get(ln.name.strip())
@@ -765,6 +775,8 @@ class CityLibrary:
                 merged.line_cities[ln.id] = part
                 if ln.name.strip():
                     index_by_name[ln.name.strip()] = idx
+                line_id_map[(part, original_id)] = ln.id
+            pending_through.extend((part, service) for service in c.through_services)
             merged.external_walks.update(c.external_walks)
             for grp in c.transfers:
                 if grp not in merged.transfers:
@@ -772,6 +784,14 @@ class CityLibrary:
             for grp in c.aliases:
                 if grp not in merged.aliases:
                     merged.aliases.append(grp)
+        through_owners: dict[str, str] = {}
+        for part, service in pending_through:
+            if any(existing.id == service.id for existing in merged.through_services):
+                continue
+            for section in service.segments:
+                section.line_id = line_id_map.get((part, section.line_id), section.line_id)
+            merged.through_services.append(service)
+            through_owners[service.id] = part
         for station in shared_stations:
             endpoints = []
             for line in merged.lines:
@@ -782,7 +802,10 @@ class CityLibrary:
             if len({endpoint.system for endpoint in endpoints}) > 1 and endpoints not in merged.transfers:
                 merged.transfers.append(endpoints)
         merged.station_systems = self._merge_station_systems(parts, qualified_names)
-        return merged
+        expanded = self.with_through_services(merged)
+        for line_id, owner in through_owners.items():
+            expanded.line_cities.setdefault(line_id, owner)
+        return expanded
 
     @staticmethod
     def _merge_station_systems(parts: list[tuple[str, City]],
@@ -839,6 +862,10 @@ class CityLibrary:
         shared_stations += [s for s in city.combined_shared_stations if s not in shared_stations]
         walks = dict(existing.external_walks)
         walks.update(city.external_walks)
+        station_systems = {system.name: system for system in existing.station_systems}
+        station_systems.update({system.name: system for system in city.station_systems})
+        through_services = {service.id: service for service in existing.through_services}
+        through_services.update({service.id: service for service in city.through_services})
         return City(
             name=self.file_stem(city.name),
             region=city.region or existing.region,
@@ -848,6 +875,8 @@ class CityLibrary:
             transfers=transfers,
             aliases=aliases,
             combined_shared_stations=shared_stations,
+            station_systems=list(station_systems.values()),
+            through_services=list(through_services.values()),
             systems=systems,
         )
 

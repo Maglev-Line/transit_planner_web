@@ -1,8 +1,8 @@
 /* 城市数据校验（服务端纯函数，不依赖 Netlify / 浏览器）。
  *
- * 与 Python 内核的分工：
+ * 与规划内核的分工：
  *   - 这里只做「结构 + 数值」的防呆校验，保证任何写入存储的数据都可被
- *     py/transit_planner/core/models.py 解析；
+ *     js/core/models.js（以及 py/transit_planner/core/models.py）解析；
  *   - 方向的自动生成、区间时长计算等业务规则仍以内核为准（编辑器会额外调用内核校验）。
  */
 

@@ -1,0 +1,175 @@
+{
+  "city": "芜湖",
+  "region": "华东",
+  "version": "1.0",
+  "systems": [
+    "单轨系统"
+  ],
+  "lines": [
+    {
+      "id": "wuhu_m1",
+      "name": "芜湖轨道交通1号线",
+      "short_name": "1号线",
+      "type": "monorail",
+      "color": "#C0182C",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "保顺路",
+        "华山路",
+        "泰山路",
+        "衡山路",
+        "龙山路",
+        "鞍山路",
+        "港湾路",
+        "裕安路",
+        "武夷山路",
+        "港一路",
+        "天柱山路",
+        "天门山路",
+        "赤铸山路",
+        "赭山路",
+        "赭山公园",
+        "中山北路",
+        "鸠兹广场",
+        "环城北路",
+        "奥体中心",
+        "红花山路",
+        "博览中心",
+        "文津东路",
+        "珩琅山路",
+        "芜湖南站",
+        "白马山"
+      ],
+      "travel_minutes": [
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0
+      ],
+      "headway_rush": 5.0,
+      "headway_normal": 10.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": false,
+      "directions": [
+        {
+          "label": "白马山方向",
+          "terminal": "白马山",
+          "reverse": false
+        },
+        {
+          "label": "保顺路方向",
+          "terminal": "保顺路",
+          "reverse": false
+        }
+      ],
+      "system": "单轨系统"
+    },
+    {
+      "id": "wuhu_m2",
+      "name": "芜湖轨道交通2号线",
+      "short_name": "2号线",
+      "type": "monorail",
+      "color": "#006DB1",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "万春湖路",
+        "梦溪路",
+        "方特·徽州路",
+        "海晏路",
+        "政务中心",
+        "云从路",
+        "神山公园",
+        "芜湖火车站",
+        "神山口",
+        "文化路",
+        "鸠兹广场"
+      ],
+      "travel_minutes": [
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0
+      ],
+      "headway_rush": 5.0,
+      "headway_normal": 10.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": false,
+      "directions": [
+        {
+          "label": "鸠兹广场方向",
+          "terminal": "鸠兹广场",
+          "reverse": false
+        },
+        {
+          "label": "万春湖路方向",
+          "terminal": "万春湖路",
+          "reverse": false
+        }
+      ],
+      "system": "单轨系统"
+    }
+  ],
+  "external_walks": {},
+  "transfers": [
+    [
+      {
+        "station": "芜湖南站",
+        "system": "单轨系统"
+      },
+      {
+        "station": "芜湖南",
+        "system": "国家铁路系统"
+      }
+    ],
+    [
+      {
+        "station": "芜湖火车站",
+        "system": "单轨系统"
+      },
+      {
+        "station": "芜湖",
+        "system": "国家铁路系统"
+      }
+    ]
+  ],
+  "aliases": [],
+  "station_systems": {
+    "国家铁路系统": {
+      "type": "national_rail",
+      "stations": [
+        "芜湖南",
+        "芜湖"
+      ]
+    }
+  }
+}

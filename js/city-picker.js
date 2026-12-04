@@ -1,7 +1,7 @@
 /* 城市选择弹窗（首页「新建」、规划 / 记录界面「切换城市」共用）
  *
  * 城市目录来自 py/manifest.json 的 cities 字段（含地区与同城组合的组成城市），
- * 因此在首页不必启动 Pyodide 也能列出全部城市。
+ * 因此在首页不必启动内核也能列出全部城市。
  * 列表按地区分组，组内按拼音首字母排序。
  */
 (() => {
@@ -115,6 +115,49 @@
   let dialog = null;
   let onPickHandler = null;
   let allowManualEntry = true;
+  let closeTimer = null;
+  let closeEndHandler = null;
+
+  /** 取消正在进行的关闭动画（重新打开时避免弹窗被延迟关闭）。 */
+  function cancelPendingClose() {
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+    if (closeEndHandler) {
+      dialog.removeEventListener("animationend", closeEndHandler);
+      closeEndHandler = null;
+    }
+    dialog.classList.remove("is-closing");
+  }
+
+  function finishClose() {
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+    if (closeEndHandler) {
+      dialog.removeEventListener("animationend", closeEndHandler);
+      closeEndHandler = null;
+    }
+    if (dialog.open) dialog.close();
+    dialog.classList.remove("is-closing");
+  }
+
+  /** 关闭弹窗：先播放向上渐出动画，再真正 close()，与站信 / 使用说明一致。 */
+  function closeDialog() {
+    if (!dialog.open || dialog.classList.contains("is-closing")) return;
+    dialog.classList.add("is-closing");
+    const onEnd = (event) => {
+      if (event.target === dialog && event.animationName === "home-dialog-exit") finishClose();
+    };
+    closeEndHandler = onEnd;
+    dialog.addEventListener("animationend", onEnd);
+
+    const duration = getComputedStyle(dialog).animationDuration.split(",").pop().trim();
+    const durationMs = Number.parseFloat(duration) * (duration.endsWith("ms") ? 1 : 1000);
+    closeTimer = setTimeout(finishClose, Number.isFinite(durationMs) ? durationMs + 80 : 260);
+  }
 
   function ensureDialog() {
     if (dialog) return dialog;
@@ -134,15 +177,20 @@
       </div>
       <div class="modal-foot">
         <div class="spacer"></div>
+        <button type="button" class="primary" data-city-apply hidden>应用选择</button>
         <button type="button" data-city-close>取消</button>
       </div>`;
     document.body.appendChild(dialog);
 
     dialog.querySelectorAll("[data-city-close]").forEach((btn) => {
-      btn.addEventListener("click", () => dialog.close());
+      btn.addEventListener("click", () => closeDialog());
     });
     dialog.addEventListener("click", (ev) => {
-      if (ev.target === dialog) dialog.close();
+      if (ev.target === dialog) closeDialog();
+    });
+    dialog.addEventListener("cancel", (ev) => {
+      ev.preventDefault();
+      closeDialog();
     });
     dialog.addEventListener("close", () => {
       onPickHandler = null;
@@ -151,9 +199,23 @@
       const item = ev.target.closest("[data-city]");
       if (!item) return;
       const name = item.dataset.city;
+      if (multiSelect) {
+        if (!name) selectedCities.clear();
+        else if (selectedCities.has(name)) selectedCities.delete(name);
+        else selectedCities.add(name);
+        renderList();
+        updateApplyLabel();
+        return;
+      }
       const handler = onPickHandler;
-      dialog.close();
+      closeDialog();
       if (handler) handler(name);
+    });
+    dialog.querySelector("[data-city-apply]").addEventListener("click", () => {
+      const handler = onPickHandler;
+      const selected = [...selectedCities];
+      closeDialog();
+      if (handler) handler(selected);
     });
     dialog.querySelector("#city-picker-search").addEventListener("input", (ev) => {
       currentQuery = ev.target.value || "";
@@ -164,6 +226,14 @@
 
   let currentCity = "";
   let currentQuery = "";
+  let multiSelect = false;
+  let selectedCities = new Set();
+
+  function updateApplyLabel() {
+    if (!multiSelect) return;
+    const button = dialog.querySelector("[data-city-apply]");
+    button.textContent = selectedCities.size ? `应用选择（${selectedCities.size}）` : "应用选择（纯手动）";
+  }
 
   async function renderList() {
     const box = dialog.querySelector("#city-picker-list");
@@ -180,7 +250,7 @@
     const groups = groupByRegion(filtered);
     const manualHit = !kw || MANUAL.label.includes(kw) || "手动".includes(kw) || "manual".includes(kw);
     const manualRow = allowManualEntry && manualHit
-      ? `<button type="button" class="city-option manual${currentCity ? "" : " active"}" data-city="">
+      ? `<button type="button" class="city-option manual${(multiSelect ? selectedCities.size === 0 : !currentCity) ? " active" : ""}" data-city="">
           <span class="city-name">${esc(MANUAL.label)}</span>
         </button>`
       : "";
@@ -189,7 +259,7 @@
         <h4>${esc(group.region)}</h4>
         <div class="city-grid">
           ${group.cities.map((city) => `
-            <button type="button" class="city-option${city.name === currentCity ? " active" : ""}" data-city="${esc(city.name)}">
+            <button type="button" class="city-option${(multiSelect ? selectedCities.has(city.name) : city.name === currentCity) ? " active" : ""}" data-city="${esc(city.name)}" aria-pressed="${multiSelect ? selectedCities.has(city.name) : city.name === currentCity}">
               <span class="city-name">${esc(city.name)}</span>
               ${city.parts.length ? `<span class="city-tag">同城组合</span>` : ""}
             </button>`).join("")}
@@ -198,12 +268,29 @@
     box.innerHTML = manualRow + (body || (kw ? '<p class="hint">没有匹配的城市</p>' : ""));
   }
 
-  async function open({ title = "选择城市", current = "", onPick = null, allowManual = true } = {}) {
+  async function open({
+    title = "选择城市",
+    current = "",
+    selected = [],
+    multiple = false,
+    onPick = null,
+    allowManual = true,
+  } = {}) {
     ensureDialog();
+    cancelPendingClose();
     currentCity = current || "";
+    multiSelect = multiple === true;
+    selectedCities = new Set(multiSelect
+      ? (Array.isArray(selected) ? selected.map(String).filter(Boolean) : [])
+      : []);
+    if (multiSelect && current && !selectedCities.size) selectedCities.add(current);
     currentQuery = "";
     allowManualEntry = allowManual !== false;
     dialog.querySelector("#city-picker-title").textContent = title;
+    dialog.querySelector("#city-picker-sub").textContent = multiSelect ? "可多选，合并所选城市的线路库" : "";
+    const applyButton = dialog.querySelector("[data-city-apply]");
+    applyButton.hidden = !multiSelect;
+    updateApplyLabel();
     const search = dialog.querySelector("#city-picker-search");
     search.value = "";
     onPickHandler = onPick;

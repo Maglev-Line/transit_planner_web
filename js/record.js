@@ -50,6 +50,9 @@
   const history = { current: null, undo: [], redo: [], lastChangeAt: 0, ready: false, restoring: false };
   const maxHistoryEntries = 100;
   const historyCoalesceMs = 700;
+  let cityLoadSequence = 0;
+  let cityLoadQueue = Promise.resolve();
+  let kernelLoadWaiters = [];
 
   // ---------------- 线路库面板（与规划模式同一套交互） ----------------
 
@@ -62,6 +65,10 @@
     resolveLine: (lineId) => {
       const cached = state.lineDetail.get(lineId);
       if (cached) return { ok: true, line: cached };
+      if (!state.kernel.ready) {
+        warmKernel();
+        return { ok: false, error: state.kernel.loading ? "线路库正在加载，请稍候…" : "线路库尚未加载" };
+      }
       const res = TP.line(lineId);
       if (res.ok) state.lineDetail.set(lineId, res.line);
       return res;
@@ -205,12 +212,15 @@
     const base = D.empty("record");
     const data = raw && typeof raw === "object" ? raw : {};
     const steps = Array.isArray(data.steps) ? data.steps : (Array.isArray(data.segments) ? data.segments : []);
+    const cities = [...new Set((Array.isArray(data.cities) ? data.cities : (data.city ? [data.city] : []))
+      .map((name) => String(name || "").trim()).filter(Boolean))];
     return {
       ...base,
       ...data,
       name: String(data.name ?? data.title ?? base.name),
       date: String(data.date ?? ""),
-      city: String(data.city ?? ""),
+      city: cities.join("、"),
+      cities,
       note: String(data.note ?? ""),
       transfer_walk_default: Number.isFinite(Number(data.transfer_walk_default)) ? Number(data.transfer_walk_default) : 5,
       paid_zone_mode: Boolean(data.paid_zone_mode),
@@ -261,15 +271,17 @@
     destination.push(JSON.stringify(state.record));
     if (destination.length > maxHistoryEntries) destination.shift();
     try {
-      const previousCity = state.city;
+      const previousCities = recordCities(state.record);
       state.record = JSON.parse(target);
+      state.record.cities = recordCities(state.record);
+      state.record.city = state.record.cities.join("、");
       history.current = JSON.stringify(state.record);
       history.lastChangeAt = 0;
       syncRecordTopbar();
-      if (previousCity !== state.record.city) {
-        await setCity(state.record.city, { silent: true });
+      if (JSON.stringify(previousCities) !== JSON.stringify(state.record.cities)) {
+        await setCities(state.record.cities, { silent: true });
       } else {
-        state.city = state.record.city;
+        state.city = state.record.cities.join("、");
       }
       renderAll();
       scheduleSave();
@@ -289,6 +301,11 @@
     fillCitySelect();
   }
 
+  function recordCities(record) {
+    const names = Array.isArray(record?.cities) ? record.cities : (record?.city ? [record.city] : []);
+    return [...new Set(names.map((name) => String(name || "").trim()).filter(Boolean))];
+  }
+
   function initDraft() {
     D.migrateLegacy();
     const requestedId = new URLSearchParams(location.search).get("id");
@@ -301,15 +318,17 @@
 
     state.draftId = draft.id;
     state.record = normalizeRecord(draft.data);
+    state.record.cities = recordCities(state.record);
+    state.record.city = state.record.cities.join("、");
     if (draft.title && !state.record.name) state.record.name = draft.title;
     if (!state.record.date) state.record.date = D.todayISO();
 
     syncRecordTopbar();
-
     markSaved(draft.updatedAt);
+    const cachedCity = state.record.cities.length === 1 ? applyCitySnapshot(state.record.cities[0]) : null;
     renderAll();
     syncKernelButton();
-    if (state.record.city) warmKernel();
+    if (state.record.cities.length) warmKernel({ overlay: !cachedCity });
     resetHistory();
   }
 
@@ -352,10 +371,26 @@
     hint.style.color = error ? "var(--warn)" : "";
   }
 
-  /** 懒加载内核：只有用到数据库线路时才下载 Pyodide。 */
-  async function warmKernel() {
+  /** 全屏加载界面：显示「记录模式·城市」并跟随内核加载进度。 */
+  function setBootVisible(visible, city = "") {
+    const boot = $("rec-boot");
+    if (!boot) return;
+    if (!visible) {
+      boot.hidden = true;
+      return;
+    }
+    $("rec-boot-title").textContent = city ? `记录模式·${city}` : "记录模式";
+    $("rec-boot-msg").textContent = "正在加载线路库…";
+    $("rec-boot-bar").style.width = "5%";
+    boot.hidden = false;
+  }
+
+  /** 懒加载内核：只有用到数据库线路时才启动。 */
+  async function warmKernel({ overlay = false, skipCity = false } = {}) {
     if (state.kernel.ready) return true;
-    if (state.kernel.loading) return false;
+    if (state.kernel.loading) {
+      return new Promise((resolve) => kernelLoadWaiters.push(resolve));
+    }
     if (!window.TP) {
       setKernelHint("线路库未加载，只能使用手动自选");
       return false;
@@ -364,15 +399,22 @@
     state.kernel.error = "";
     setKernelHint("正在加载线路库…");
     syncKernelButton();
+    setBootVisible(overlay, state.record.city);
     try {
-      const info = await TP.ensure();
+      const info = await TP.ensure((msg, ratio) => {
+        if (!overlay) return;
+        $("rec-boot-msg").textContent = msg;
+        $("rec-boot-bar").style.width = `${Math.round(ratio * 100)}%`;
+      });
       state.kernel.cities = [...new Set([...(info.cities || []), ...Object.keys(info.combinedCities || {})])];
       state.kernel.typeLabels = info.typeLabels || {};
       state.kernel.ready = true;
       state.kernel.loading = false;
       fillCitySelect();
       setKernelHint("线路库已就绪：可选用数据库线路，自动计算运行时长与经停站。");
-      if (state.record.city) await setCity(state.record.city, { silent: true });
+      if (!skipCity && recordCities(state.record).length) {
+        await setCities(recordCities(state.record), { silent: true });
+      }
       await refreshStationOptions();
       syncKernelButton();
       renderAll();
@@ -384,6 +426,10 @@
       setKernelHint(`线路库加载失败：${state.kernel.error}。可继续使用手动自选。`, { error: true });
       syncKernelButton();
       return false;
+    } finally {
+      setBootVisible(false);
+      kernelLoadWaiters.forEach((resolve) => resolve(state.kernel.ready));
+      kernelLoadWaiters = [];
     }
   }
 
@@ -392,50 +438,99 @@
     const cities = state.kernel.cities || [];
     const opts = ['<option value="">（不使用线路库 · 纯手动）</option>'];
     cities.forEach((name) => opts.push(`<option value="${esc(name)}">${esc(name)}</option>`));
-    if (state.record.city && !cities.includes(state.record.city)) {
-      opts.push(`<option value="${esc(state.record.city)}">${esc(state.record.city)}</option>`);
+    const selected = recordCities(state.record);
+    if (selected.length === 1 && !cities.includes(selected[0])) {
+      opts.push(`<option value="${esc(selected[0])}">${esc(selected[0])}</option>`);
     }
     sel.innerHTML = opts.join("");
-    sel.value = state.record.city || "";
+    sel.value = selected.length === 1 ? selected[0] : "";
     const editorParams = new URLSearchParams({ from: "record" });
-    if (state.record.city) editorParams.set("city", state.record.city);
+    if (selected.length === 1) editorParams.set("city", selected[0]);
     $("btn-rec-editor").href = `editor.html?${editorParams}`;
   }
 
-  async function setCity(name, { silent = false } = {}) {
-    state.record.city = name || "";
+  /** 先用上一页（通常是规划模式）缓存的线路库快照立即渲染；返回快照或 null。 */
+  function applyCitySnapshot(name) {
+    const snap = window.TPLineSnapshot?.read(name);
+    if (!snap) return null;
+    state.city = name;
+    state.lines = snap.lines || [];
+    state.cityInfo = snap.cityInfo || null;
+    syncCityButton();
+    const label = $("rec-city-label");
+    if (label && state.cityInfo) {
+      label.textContent = `${state.cityInfo.lineCount} 条线路 · ${state.cityInfo.stationCount} 站${state.cityInfo.combined ? " · 只读同城组合" : ""}`;
+    }
+    renderLibrary();
+    return snap;
+  }
+
+  function cityUpdateHint(names) {
+    const updates = TP.cityUpdates(names);
+    const dated = updates.filter((item) => item.updatedAt && !Number.isNaN(Date.parse(item.updatedAt)));
+    const latest = dated.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
+    const details = updates.map((item) => (
+      `${item.city}：${item.updatedAt ? `${item.updatedAt}（${item.source}）` : "暂无记录"}`
+    ));
+    const hint = latest
+      ? `数据库修改时间：${new Intl.DateTimeFormat("zh-CN", {
+        timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", hour12: false,
+      }).format(new Date(latest.updatedAt)).replace(/\//g, "-")}（${latest.source}${names.length > 1 ? "，所选城市中最近" : ""}）`
+      : "数据库修改时间：暂无记录";
+    return { hint, details: details.join("\n") || hint };
+  }
+
+  async function setCities(names, { silent = false } = {}) {
+    const request = ++cityLoadSequence;
+    const selected = [...new Set((Array.isArray(names) ? names : []).map(String).map((name) => name.trim()).filter(Boolean))];
+    state.record.cities = selected;
+    state.record.city = selected.join("、");
     recordHistoryChange();
     state.city = state.record.city;
-    $("rec-city").value = state.record.city;
+    fillCitySelect();
     syncCityButton();
     state.lines = [];
     state.cityInfo = null;
     state.lineDetail.clear();
     libraryPanel.reset();
-    if (!name) {
+    $("rec-city-label").textContent = selected.length ? "正在加载线路库…" : "";
+    $("rec-city-label").title = "";
+    if (!selected.length) {
       $("rec-city-label").textContent = "";
+      $("rec-city-label").title = "";
       renderAll();
       if (!silent) await refreshStationOptions();
       scheduleSave();
       return;
     }
-    const ready = await warmKernel();
+    const cached = selected.length === 1 ? applyCitySnapshot(selected[0]) : null;
+    const ready = await warmKernel({ overlay: !silent && !cached, skipCity: true });
     if (!ready) {
       if (!silent) toast("线路库尚未就绪，可先用手动自选");
       renderAll();
       return;
     }
-    const res = await TP.loadCity(name);
+    if (request !== cityLoadSequence) return;
+    const load = cityLoadQueue.then(() => TP.loadCities(selected));
+    cityLoadQueue = load.then(() => undefined, () => undefined);
+    const res = await load;
+    if (request !== cityLoadSequence) return;
     if (!res.ok) {
       if (!silent) toast(res.error || "加载线路库失败");
+      $("rec-city-label").textContent = "线路库加载失败";
+      $("rec-city-label").title = res.error || "";
       renderAll();
       return;
     }
     state.lines = res.lines || [];
     state.cityInfo = res.city || null;
+    window.TPLineSnapshot?.write(state.city, { lines: state.lines, cityInfo: state.cityInfo });
+    const update = cityUpdateHint(selected);
     $("rec-city-label").textContent = res.city
-      ? `${res.city.lineCount} 条线路 · ${res.city.stationCount} 站${res.city.combined ? " · 只读同城组合" : ""}`
+      ? `${res.city.lineCount} 条线路 · ${res.city.stationCount} 站${selected.length > 1 ? " · 跨城组合" : (res.city.combined ? " · 只读同城组合" : "")} · ${update.hint}`
       : "";
+    $("rec-city-label").title = res.city ? update.details : "";
     await refreshStationOptions();
     renderAll();
     if (!silent) scheduleSave();
@@ -452,7 +547,7 @@
     box.innerHTML = res.stations.map((s) => `<option value="${esc(s)}"></option>`).join("");
   }
 
-  $("rec-city").addEventListener("change", (ev) => setCity(ev.target.value));
+  $("rec-city").addEventListener("change", (ev) => setCities(ev.target.value ? [ev.target.value] : []));
 
   /** 「切换城市」按钮显示当前城市；未选择时提示纯手动。 */
   function syncCityButton() {
@@ -464,7 +559,9 @@
     window.CityPicker.open({
       title: "切换城市",
       current: state.city,
-      onPick: (name) => setCity(name),
+      multiple: true,
+      selected: recordCities(state.record),
+      onPick: (names) => setCities(names),
     });
   });
 
@@ -477,7 +574,7 @@
   }
 
   $("btn-rec-kernel").addEventListener("click", async () => {
-    const ok = await warmKernel();
+    const ok = await warmKernel({ overlay: true });
     syncKernelButton();
     if (ok && !state.record.city) toast("线路库已就绪，可在上方选择城市");
     if (!ok) toast(state.kernel.error || "线路库加载失败");
@@ -1120,8 +1217,12 @@
 
   /** 双击线路库中的线路：打开「添加行程记录」弹窗并预填该线路。 */
   async function addRecordWithLine(lineId) {
-    if (!state.kernel.ready || !state.city) {
+    if (!state.city) {
       toast("请先在上方选择城市线路库");
+      return;
+    }
+    if (!state.kernel.ready) {
+      toast(state.kernel.loading ? "线路库正在加载，请稍候…" : "请先加载线路库");
       return;
     }
     openDialog(-1);
@@ -1234,6 +1335,7 @@
       name: state.record.name.trim() || DEFAULT_TITLE,
       date: state.record.date || "",
       city: state.record.city || "",
+      cities: recordCities(state.record),
       note: state.record.note,
       transfer_walk_default: state.record.transfer_walk_default,
       paid_zone_mode: state.record.paid_zone_mode,
@@ -1253,10 +1355,14 @@
         throw new Error("文件中没有找到 steps 数组，可能不是方案或记录文件");
       }
       const { kind: _kind, version: _version, exportedAt: _exported, ...recordData } = data;
+      const previousCities = recordCities(state.record);
       state.record = normalizeRecord(recordData);
       recordHistoryChange();
-      if (state.city !== state.record.city) await setCity(state.record.city, { silent: true });
-      else state.city = state.record.city;
+      if (JSON.stringify(previousCities) !== JSON.stringify(state.record.cities)) {
+        await setCities(state.record.cities, { silent: true });
+      } else {
+        state.city = state.record.city;
+      }
       syncRecordTopbar();
       syncKernelButton();
       renderAll();

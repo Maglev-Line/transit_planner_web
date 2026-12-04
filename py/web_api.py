@@ -1,5 +1,10 @@
 # -*- coding: utf-8 -*-
-"""浏览器端（Pyodide）调用入口：把共享规划内核的纯函数包装成 JSON 接口。
+"""Python 参考内核的调用入口：把共享规划内核的纯函数包装成 JSON 接口。
+
+浏览器实际运行的是 `js/core/`（纯 JS 实现，接口与返回结构与此文件一一对应）；
+本文件保留作两用：
+- `tools/smoke_test.py` 的行为基准；
+- `tools/parity_test.py` 用它和 JS 内核逐项对拍，防止两套实现漂移。
 
 约定：
 - 本文件属于 Web 项目，**不要**把业务规则写在这里；所有计算都必须经 `transit_planner.core.engine`
@@ -59,6 +64,38 @@ def _ordered_lines(city_name: str, lines: list) -> list:
     return front + [ln for ln in lines if ln.id not in priority]
 
 
+def _direction_stops_detail(ln: Line) -> tuple[bool, list[dict]]:
+    """上下行停靠站不一致时，逐方向给出停靠站表（按行车顺序）与区间运行分钟。
+
+    未声明停靠站表的方向按线路站表停靠全部车站；各方向都与站表一致时返回
+    `(False, [])`，界面继续用一条站表显示。
+    """
+    if not ln.direction_stops or not ln.directions:
+        return False, []
+    rows: list[dict] = []
+    split = False
+    for direction in ln.directions:
+        sign = engine.direction_sign(ln, direction)
+        plain = list(ln.stations) if sign > 0 else list(reversed(ln.stations))
+        served = ln.stop_list(direction.label) or plain
+        if served != plain:
+            split = True
+        served_set = set(served)
+        rows.append({
+            "label": direction.label,
+            "stops": [
+                {
+                    "station": name,
+                    "minutes": round(engine.section_minutes(ln, name, served[i + 1]), 1)
+                    if i + 1 < len(served) else 0,
+                }
+                for i, name in enumerate(served)
+            ],
+            "skipped": [name for name in plain if name not in served_set],
+        })
+    return split, rows
+
+
 def _line_summary(ln: Line, brief: bool = False) -> dict:
     d = {
         "id": ln.id,
@@ -84,6 +121,10 @@ def _line_summary(ln: Line, brief: bool = False) -> dict:
     if not brief:
         d["stations"] = list(ln.stations)
         d["travelMinutes"] = list(ln.travel_minutes)
+        split, direction_rows = _direction_stops_detail(ln)
+        d["directionSplit"] = split
+        if split:
+            d["directionStops"] = direction_rows
     return d
 
 
@@ -662,10 +703,18 @@ def api_reachable_any(line_id: str, from_station: str, service: str = "") -> str
         city = _require_city()
         ln = city.line(line_id)
         out: list[str] = []
+        served = False
         for d in ln.directions:
-            for station in engine.reachable_from(city, ln, d, from_station, service or ""):
+            try:
+                stations = engine.reachable_from(city, ln, d, from_station, service or "")
+            except LineError:
+                continue  # 该方向不停靠此站（上下行停靠站不一致）
+            served = True
+            for station in stations:
                 if station not in out:
                     out.append(station)
+        if not served:
+            raise LineError(f"「{ln.name}」不停靠 {from_station}")
         return _ok(stations=out)
     except Exception as exc:  # noqa: BLE001
         return _err(str(exc))

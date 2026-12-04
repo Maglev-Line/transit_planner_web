@@ -1,7 +1,7 @@
 /* 运转计划助手 · Web —— 界面层
  *
- * 所有业务计算（分段时长、经停站、换乘判定、付费区、票价合计）都委托 Python 内核：
- *   js/bridge.js  →  web_api  →  transit_planner.core.engine（浏览器内运行同一份规划内核）
+ * 所有业务计算（分段时长、经停站、换乘判定、付费区、票价合计）都委托规划内核：
+ *   js/bridge.js  →  TPCore.api  →  js/core/engine.js（浏览器内运行同一份规划内核）
  * 本文件只负责状态、渲染与交互。
  */
 (() => {
@@ -44,12 +44,15 @@
       note: "",
       transfer_walk_default: 5,
       paid_zone_mode: false,
+      cities: [],
       steps: [],
     },
   };
 
   let smartPlans = [];
   let smartContext = { targets: [] };
+  let cityLoadSequence = 0;
+  let cityLoadQueue = Promise.resolve();
 
   // ---------------- 启动 ----------------
 
@@ -69,8 +72,9 @@
 
       loadDraft();
       syncTopbar();
+      updateBootTitle(state.city);
       // 城市由草稿带入（新建时先选城市）；为空表示纯手动，不加载任何城市数据
-      await setCity(state.city || "", { silent: true });
+      await setCities(tripCities(state.trip), { silent: true });
       resetHistory();
 
       $("boot").hidden = true;
@@ -100,8 +104,17 @@
       .join("");
   }
 
+  function tripCities(trip) {
+    const names = Array.isArray(trip?.cities) ? trip.cities : (trip?.city ? [trip.city] : []);
+    return [...new Set(names.map((name) => String(name || "").trim()).filter(Boolean))];
+  }
+
+  function cityLabel(names) {
+    return names.join("、");
+  }
+
   function syncTopbar() {
-    $("city-select").value = state.trip.city || "";
+    $("city-select").value = tripCities(state.trip).length === 1 ? tripCities(state.trip)[0] : "";
     syncCityButton();
     $("trip-name").value = state.trip.name || "";
     $("trip-date").value = state.trip.date || "";
@@ -152,16 +165,17 @@
     destination.push(JSON.stringify(state.trip));
     if (destination.length > maxHistoryEntries) destination.shift();
     try {
-      const previousCity = state.city;
+      const previousCities = tripCities(state.trip);
       state.trip = JSON.parse(target);
+      state.trip.cities = tripCities(state.trip);
       history.current = JSON.stringify(state.trip);
       history.lastChangeAt = 0;
-      const nextCity = state.trip.city || "";
+      const nextCities = tripCities(state.trip);
       syncTopbar();
-      if (previousCity !== nextCity) {
-        await setCity(nextCity, { silent: true });
+      if (JSON.stringify(previousCities) !== JSON.stringify(nextCities)) {
+        await setCities(nextCities, { silent: true });
       } else {
-        state.city = nextCity;
+        state.city = cityLabel(nextCities);
         renderAll();
         await evaluate();
       }
@@ -201,6 +215,8 @@
         steps: Array.isArray(draft.data.steps) ? draft.data.steps : [],
       };
     }
+    state.trip.cities = tripCities(state.trip);
+    state.city = cityLabel(state.trip.cities);
     markDraftSaved(draft.updatedAt);
   }
 
@@ -235,35 +251,66 @@
 
   // ---------------- 城市与线路库 ----------------
 
-  async function setCity(name, { silent = false } = {}) {
-    state.city = name;
-    state.trip.city = name;
-    recordHistoryChange();
-    $("city-select").value = name;
-    syncCityButton(name);
-    libraryPanel.reset();
+  function cityUpdateHint(names) {
+    const updates = TP.cityUpdates(names);
+    const dated = updates.filter((item) => item.updatedAt && !Number.isNaN(Date.parse(item.updatedAt)));
+    const latest = dated.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
+    const details = updates.map((item) => (
+      `${item.city}：${item.updatedAt ? `${item.updatedAt}（${item.source}）` : "暂无记录"}`
+    ));
+    const hint = latest
+      ? `数据库修改时间：${new Intl.DateTimeFormat("zh-CN", {
+        timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", hour12: false,
+      }).format(new Date(latest.updatedAt)).replace(/\//g, "-")}（${latest.source}${names.length > 1 ? "，所选城市中最近" : ""}）`
+      : "数据库修改时间：暂无记录";
+    return { hint, details: details.join("\n") || hint };
+  }
 
-    const res = await TP.loadCity(name);
+  async function setCities(names, { silent = false } = {}) {
+    const request = ++cityLoadSequence;
+    const selected = [...new Set((Array.isArray(names) ? names : []).map(String).map((name) => name.trim()).filter(Boolean))];
+    state.city = cityLabel(selected);
+    state.trip.cities = selected;
+    state.trip.city = state.city;
+    recordHistoryChange();
+    $("city-select").value = selected.length === 1 ? selected[0] : "";
+    syncCityButton(state.city);
+    libraryPanel.reset();
+    $("city-label").textContent = selected.length ? "正在加载线路库…" : "";
+    $("city-label").title = "";
+
+    const load = cityLoadQueue.then(() => TP.loadCities(selected));
+    cityLoadQueue = load.then(() => undefined, () => undefined);
+    const res = await load;
+    if (request !== cityLoadSequence) return;
     if (!res.ok) {
       setStatus(res.error, true);
       state.lines = [];
       state.cityInfo = null;
+      $("city-label").textContent = "线路库加载失败";
+      $("city-label").title = res.error;
     } else {
       state.lines = res.lines || [];
       state.cityInfo = res.city;
-      const stem = state.info?.cityFiles?.[name] || name;
-      const override = TP.published?.[stem];
+      if (state.city) window.TPLineSnapshot?.write(state.city, { lines: state.lines, cityInfo: state.cityInfo });
+      const update = cityUpdateHint(selected);
       $("city-label").textContent = res.city
-        ? `${res.city.lineCount} 条线路 · ${res.city.stationCount} 站${res.city.combined ? " · 只读同城组合" : ""}${override ? " · 含社区审核数据" : ""}`
+        ? `${res.city.lineCount} 条线路 · ${res.city.stationCount} 站${selected.length > 1 ? " · 跨城组合" : (res.city.combined ? " · 只读同城组合" : "")} · ${update.hint}`
         : "纯手动模式";
+      $("city-label").title = res.city ? update.details : "";
 
       const editorButton = $("btn-editor");
       if (editorButton) {
         const editorParams = new URLSearchParams({ from: "plan" });
+        const name = selected.length === 1 ? selected[0] : "";
+        const stem = name ? (state.info?.cityFiles?.[name] || name) : "";
         if (name && !res.city?.combined) editorParams.set("city", stem);
         editorButton.href = `editor.html?${editorParams}`;
-        editorButton.title = res.city?.combined
-          ? "同城组合由多座城市合并而成，共用换乘车站请在组成城市的「同城组合共用车站」中编辑"
+        editorButton.title = selected.length > 1
+          ? "跨城组合由多个城市线路库合并而成；请分别进入各城市数据工坊编辑"
+          : res.city?.combined
+            ? "同城组合由多座城市合并而成，共用换乘车站请在组成城市的「同城组合共用车站」中编辑"
           : "编辑该城市线路数据、提交审核";
       }
     }
@@ -575,7 +622,7 @@
       const isRail = system.type === "national_rail";
       const stationName = system.station || station;
       const title = isRail
-        ? `双击按国铁车次查询「${stationName}」出发的列车`
+        ? `双击按国铁车次查询「${stationName}」出发的跨城列车`
         : `「${stationName}」可转乘${system.system}（仅提供站名，不做线路计算）`;
       return `
         <div class="hint-item hint-system${isRail ? " hint-rail" : ""}"
@@ -602,7 +649,7 @@
     if (stationSystems.length) {
       parts.push(`<p class="hint" style="margin:0">在「${esc(station)}」还可转乘：</p>`, ...stationSystems.map(systemRow));
     }
-    parts.push('<p class="hint" style="margin:4px 0 0">双击线路可添加为下一段，起点自动填为当前站；双击国铁系统可查询车次。</p>');
+    parts.push('<p class="hint" style="margin:4px 0 0">双击线路可添加为下一段，起点自动填为当前站；双击国铁系统可查询跨城车次（仅支持跨城线路）。</p>');
     $("hints").innerHTML = parts.join("");
   }
 
@@ -699,6 +746,9 @@
     box.hidden = !msg;
   }
 
+  /** 同城组合的系统名形如「广州::地铁系统」，显示时写成「广州 · 地铁系统」。 */
+  const systemLabel = (system) => String(system || "").replace(/::/g, " · ");
+
   function openSmartDialog() {
     if (!state.city) {
       showNotice("请先选择城市", "智能规划需要使用城市线路库，请先在上方选择城市。");
@@ -749,6 +799,34 @@
       }
     }
 
+    // 站点按所属系统分列：同名站只出现一次，归入其所属线路里最先出现的系统
+    const stationSystem = new Map();
+    for (const line of lineDetails) {
+      for (const name of line.stations) {
+        if (!stationSystem.has(name)) stationSystem.set(name, line.system || "");
+      }
+    }
+    const declaredSystems = state.cityInfo?.systems || [];
+    const systemGroups = new Map();
+    for (const name of list) {
+      const system = stationSystem.get(name) || "";
+      if (!systemGroups.has(system)) systemGroups.set(system, []);
+      systemGroups.get(system).push(name);
+    }
+    const systemOrder = [
+      ...declaredSystems.filter((system) => systemGroups.has(system)),
+      ...[...systemGroups.keys()].filter((system) => !declaredSystems.includes(system)),
+    ];
+
+    const stationCheckbox = (name) => `
+      <label class="smart-check">
+        <input type="checkbox" name="smart-station" value="${esc(name)}">
+        <span class="smart-station-markers" aria-label="${esc((stationLines.get(name) || []).map((line) => line.name).join("、"))}">
+          ${(stationLines.get(name) || []).map((line) => `<i class="smart-color-marker" style="background:${line.color}" title="${esc(line.name)}" aria-hidden="true"></i>`).join("")}
+        </span>
+        <span>${esc(name)}</span>
+      </label>`;
+
     $("smart-lines").innerHTML = planningLines.map((line) => `
       <label class="smart-check">
         <input type="checkbox" name="smart-line" value="${esc(line.id)}">
@@ -758,14 +836,17 @@
           ${state.cityInfo?.combined && line.cityName ? `<small class="smart-line-city">${esc(line.cityName)}</small>` : ""}
         </span>
       </label>`).join("");
-    $("smart-stations").innerHTML = list.map((name) => `
-      <label class="smart-check">
-        <input type="checkbox" name="smart-station" value="${esc(name)}">
-        <span class="smart-station-markers" aria-label="${esc((stationLines.get(name) || []).map((line) => line.name).join("、"))}">
-          ${(stationLines.get(name) || []).map((line) => `<i class="smart-color-marker" style="background:${line.color}" title="${esc(line.name)}" aria-hidden="true"></i>`).join("")}
-        </span>
-        <span>${esc(name)}</span>
-      </label>`).join("");
+    $("smart-stations").innerHTML = systemOrder.map((system) => {
+      const names = systemGroups.get(system) || [];
+      return `
+        <div class="smart-system-group">
+          <div class="smart-system-title">
+            <span>${esc(systemLabel(system) || "未标注系统")}</span>
+            <span class="count">${names.length}</span>
+          </div>
+          <div class="smart-station-grid">${names.map(stationCheckbox).join("")}</div>
+        </div>`;
+    }).join("");
     $("smart-origin-options").innerHTML = list.map((name) => `<option value="${esc(name)}"></option>`).join("");
     $("smart-origin").value = "";
     $("smart-walk").value = state.trip.transfer_walk_default ?? 5;
@@ -995,12 +1076,14 @@
 
   // ---------------- 顶栏交互 ----------------
 
-  $("city-select").addEventListener("change", (ev) => setCity(ev.target.value));
+  $("city-select").addEventListener("change", (ev) => setCities(ev.target.value ? [ev.target.value] : []));
   $("btn-city-switch").addEventListener("click", () => {
     window.CityPicker.open({
       title: "切换城市",
       current: state.city,
-      onPick: (name) => setCity(name),
+      multiple: true,
+      selected: tripCities(state.trip),
+      onPick: (names) => setCities(names),
     });
   });
   $("trip-name").addEventListener("input", (ev) => { state.trip.name = ev.target.value; persist(); });
@@ -1068,9 +1151,14 @@
       // 记录 JSON 与方案结构一致：去掉文档元信息，段落里的记录字段（起止时间等）原样保留
       const { kind: _kind, version: _version, exportedAt: _exported, ...tripData } = data;
       const updatedRailData = await updateStaleImportedRailData(tripData, data.exportedAt);
+      const previousCities = tripCities(state.trip);
       state.trip = { ...state.trip, ...tripData, steps: tripData.steps };
+      state.trip.cities = tripCities(tripData);
+      state.trip.city = cityLabel(state.trip.cities);
       syncTopbar();
-      if (state.trip.city && state.trip.city !== state.city) await setCity(state.trip.city, { silent: true });
+      if (JSON.stringify(previousCities) !== JSON.stringify(state.trip.cities)) {
+        await setCities(state.trip.cities, { silent: true });
+      }
       renderAll();
       await evaluate();
       flushDraft();
@@ -1105,6 +1193,10 @@
   };
   const railApiRateLimitKey = "railkale-api-rate-limit-v1";
   const railTimetableStoragePrefix = "railkale-timetable-cache-v1:";
+  const railStationCacheKey = "railkale-station-index-v1";
+  const railStationTtl = 7 * 24 * 60 * 60 * 1000;
+  let railStationIndex = null;
+  let railStationLoading = null;
 
   /** 当前弹窗选中的车种 id（空串 = 各站停）。 */
   function dialogService() {
@@ -1226,15 +1318,15 @@
     if (!limit.allowed) {
       throw new Error(`已达到该接口每分钟 3 次的访问上限，请约 ${limit.waitSeconds} 秒后重试`);
     }
-    const paths = { getTrains: "getTrains", trainTimeTable: "trainTimeTable" };
+    const paths = { getTrains: "getTrains", trainTimeTable: "trainTimeTable", stationCode: "stationCode" };
     const path = paths[endpoint];
     if (!path) throw new Error("不支持的 RailKale 接口");
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 20_000);
     try {
-      const query = new URLSearchParams(params);
-      const response = await fetch(`https://next.laide.net.cn/api/v3/${path}?${query}`, {
+      const query = new URLSearchParams(params).toString();
+      const response = await fetch(`https://next.laide.net.cn/api/v3/${path}${query ? `?${query}` : ""}`, {
         headers: { Accept: "application/json" },
         cache: "no-store",
         signal: controller.signal,
@@ -1250,6 +1342,55 @@
       throw error;
     } finally {
       clearTimeout(timeoutId);
+    }
+  }
+
+  /** 车站对照表（站名 ⇄ 电报码）本地缓存：一周更新一次足够。 */
+  function readRailStationCache() {
+    try {
+      const stored = localStorage.getItem(railStationCacheKey);
+      if (!stored) return null;
+      const parsed = JSON.parse(stored);
+      if (!parsed || !Array.isArray(parsed.list) || !parsed.list.length) return null;
+      if (Number(parsed.ts) && Date.now() - Number(parsed.ts) > railStationTtl) return null;
+      return parsed.list;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeRailStationCache(list) {
+    try {
+      localStorage.setItem(railStationCacheKey, JSON.stringify({ ts: Date.now(), list }));
+    } catch {
+      /* 存不下时只是下次重新下载 */
+    }
+  }
+
+  /**
+   * 车站对照表索引。车次接口按城市返回结果，必须靠这张表把「贵阳北」锁定到具体车站。
+   * 表不可用时返回 null，由调用方退回「按输入内容查询」并提示结果可能含同城其他车站。
+   */
+  async function railStationIndexLoad() {
+    if (railStationIndex) return railStationIndex;
+    if (railStationLoading) return railStationLoading;
+    railStationLoading = (async () => {
+      let list = readRailStationCache();
+      if (!list) {
+        const raw = await fetchRailJson("stationCode", {});
+        list = RailStations.parseStationList(raw);
+        if (!list.length) throw new Error("车站对照表为空");
+        writeRailStationCache(list);
+      }
+      railStationIndex = RailStations.buildIndex(list);
+      return railStationIndex;
+    })();
+    try {
+      return await railStationLoading;
+    } catch {
+      return null;
+    } finally {
+      railStationLoading = null;
     }
   }
 
@@ -1517,11 +1658,19 @@
     status.textContent = "正在查询车次…";
 
     try {
-      const payload = await fetchRailJson("getTrains", date ? { from, to, date } : { from, to });
+      // 车次接口按城市返回结果：先用车站对照表把输入锁定到具体车站，再过滤掉同城其他车站
+      const index = await railStationIndexLoad();
+      const fromStation = RailStations.resolveStation(index, from);
+      const toStation = RailStations.resolveStation(index, to);
+      const params = date
+        ? { from: fromStation?.telecode || from, to: toStation?.telecode || to, date }
+        : { from: fromStation?.telecode || from, to: toStation?.telecode || to };
+      const payload = await fetchRailJson("getTrains", params);
       if (!payload || payload.success !== true || !Array.isArray(payload.trains)) {
         throw new Error(payload?.message || payload?.error || "接口未能完成车次查询");
       }
-      const trains = payload.trains.map((train) => {
+      const toName = toStation?.name || to;
+      const allTrains = payload.trains.map((train) => {
         if (!train || typeof train !== "object"
           || typeof train.trainNo !== "string" || !train.trainNo
           || typeof train.fromStation !== "string" || !train.fromStation
@@ -1535,7 +1684,7 @@
           trainNo: train.trainNo,
           fromStation: train.fromStation,
           toStation: train.toStation,
-          toStationName: railArrivalStation(train, to),
+          toStationName: railArrivalStation(train, toName),
           date: payload.date || date || localDateValue(),
           fromTime: train.fromTime,
           toTime: train.toTime,
@@ -1543,16 +1692,40 @@
           durationMinutes: parseRailDuration(train.duration),
         };
       });
+      const { kept: trains, dropped } = RailStations.filterTrains(allTrains, fromStation, toStation);
       if (requestId !== dlg.railQuerySeq || dlg.mode !== "rail" || !$("step-dialog").open) return;
       dlg.railTrains = trains;
+
+      const fromLabel = fromStation ? `${fromStation.name}（${fromStation.telecode}）` : from;
+      const toLabel = toStation ? `${toStation.name}（${toStation.telecode}）` : to;
+      const notices = [];
+      if (!fromStation || !toStation) {
+        const unknown = [!fromStation ? from : "", !toStation ? to : ""].filter(Boolean).join("」和「");
+        notices.push(`未在车站对照表中找到「${esc(unknown)}」，已按输入内容查询，结果可能包含同城其他车站。请填写完整站名（如「贵阳北」）或电报码。`);
+      }
+      if (dropped > 0) {
+        notices.push(`已排除同城其他车站的 ${dropped} 趟车次，只保留${esc(fromLabel)} → ${esc(toLabel)}。`);
+      }
+      if (!trains.length && dropped > 0) {
+        const others = RailStations.sameCityStations(index, fromStation)
+          .concat(RailStations.sameCityStations(index, toStation));
+        const uniq = [...new Set(others)].slice(0, 6);
+        if (uniq.length) {
+          notices.push(`同城还有 ${esc(uniq.join("、"))} 等车站；如需查询，请直接输入该站名。`);
+        }
+      }
+
       $("rail-query-results").hidden = false;
-      $("rail-query-results").innerHTML = trains.length
-        ? trains.map((train, index) => `
+      $("rail-query-results").innerHTML = (notices.length
+        ? notices.map((text) => `<p class="hint rail-query-scope">${text}</p>`).join("")
+        : "")
+        + (trains.length
+          ? trains.map((train, index) => `
           <article class="rail-train">
             <div class="rail-train-overview">
               <div class="rail-train-main">
                 <strong>${esc(train.trainNo)}</strong>
-                <span>查询区间：${esc(from)} → ${esc(to)} · ${esc(train.fromTime)}–${esc(train.toTime)}</span>
+                <span>查询区间：${esc(fromLabel)} → ${esc(toLabel)} · ${esc(train.fromTime)}–${esc(train.toTime)}</span>
                 <span class="hint">选中车次后，点击「确认并加入」时才读取经停站</span>
               </div>
               <div class="rail-train-actions">
@@ -1560,8 +1733,8 @@
               </div>
             </div>
           </article>`).join("")
-        : '<p class="hint">该日期未查询到车次。</p>';
-      status.textContent = `查询日期：${payload.date || date || "接口未提供"} · 共 ${trains.length} 趟`;
+          : '<p class="hint">该日期没有符合查询区间的车次。</p>');
+      status.textContent = `查询日期：${payload.date || date || "接口未提供"} · ${fromLabel} → ${toLabel} · 共 ${trains.length} 趟`;
     } catch (error) {
       if (requestId !== dlg.railQuerySeq || dlg.mode !== "rail" || !$("step-dialog").open) return;
       status.className = "err";
@@ -2137,10 +2310,28 @@
 
   // ---------------- 启动 ----------------
 
+  /** 加载界面标题：带上草稿所选城市，如「规划模式·北京」。 */
+  function updateBootTitle(city) {
+    const title = $("boot-title");
+    if (!title) return;
+    let name = city;
+    if (name == null) {
+      try {
+        const requestedId = new URLSearchParams(location.search).get("id");
+        const draft = requestedId ? D.get("plan", requestedId) : (D.list("plan")[0] || null);
+        name = draft?.city || draft?.data?.city || "";
+      } catch {
+        name = "";
+      }
+    }
+    title.textContent = name ? `规划模式·${name}` : "规划模式";
+  }
+
   window.addEventListener("pagehide", flushDraft);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") flushDraft();
   });
 
+  updateBootTitle();
   boot();
 })();

@@ -169,20 +169,112 @@
   let guideLoaded = false;
   let guideLoading = false;
 
+  const guideScroller = $("readme-preview").closest(".readme-scroll");
+
+  function guideTocLinks() {
+    return [...$("readme-toc").querySelectorAll("[data-toc-target]")];
+  }
+
+  /** 高亮当前视口所在的章节（标题在滚动区顶部之上或刚进入顶部区域即算当前）。 */
+  function updateGuideToc() {
+    const links = guideTocLinks();
+    if (!links.length || !guideScroller) return;
+    const top = guideScroller.getBoundingClientRect().top;
+    let active = links[0];
+    for (const link of links) {
+      const heading = document.getElementById(link.dataset.tocTarget);
+      if (!heading) continue;
+      if (heading.getBoundingClientRect().top - top <= 16) active = link;
+      else break;
+    }
+    for (const link of links) link.classList.toggle("is-active", link === active);
+    // 目录过长时让高亮项保持在可视范围内（只滚动目录自身，不影响正文）
+    const nav = $("readme-toc");
+    if (nav.scrollHeight > nav.clientHeight + 2) {
+      const navBox = nav.getBoundingClientRect();
+      const linkBox = active.getBoundingClientRect();
+      if (linkBox.top < navBox.top) nav.scrollTop -= navBox.top - linkBox.top + 6;
+      else if (linkBox.bottom > navBox.bottom) nav.scrollTop += linkBox.bottom - navBox.bottom + 6;
+    }
+  }
+
+  function setGuideTocOpen(open) {
+    $("readme-layout").classList.toggle("is-toc-open", open);
+    $("btn-guide-toc").setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  /** 由渲染后的二级、三级标题生成侧边目录；标题太少时不显示目录。 */
+  function buildGuideToc() {
+    const nav = $("readme-toc");
+    const layout = $("readme-layout");
+    const headings = [...$("readme-preview").querySelectorAll("h2[id], h3[id]")];
+    nav.innerHTML = "";
+    if (headings.length < 2) {
+      layout.classList.add("no-toc");
+      setGuideTocOpen(false);
+      return;
+    }
+    layout.classList.remove("no-toc");
+    const title = document.createElement("p");
+    title.className = "toc-title";
+    title.textContent = "目录";
+    const list = document.createElement("ol");
+    list.className = "toc-list";
+    for (const heading of headings) {
+      const item = document.createElement("li");
+      item.className = `toc-item level-${heading.tagName.slice(1)}`;
+      const link = document.createElement("a");
+      link.href = `#${encodeURIComponent(heading.id)}`;
+      link.dataset.tocTarget = heading.id;
+      link.textContent = (heading.textContent || "").trim();
+      item.appendChild(link);
+      list.appendChild(item);
+    }
+    nav.appendChild(title);
+    nav.appendChild(list);
+    updateGuideToc();
+  }
+
+  $("readme-toc").addEventListener("click", (ev) => {
+    const link = ev.target.closest("[data-toc-target]");
+    if (!link || !guideScroller) return;
+    const heading = document.getElementById(link.dataset.tocTarget);
+    if (!heading) return;
+    ev.preventDefault();
+    const offset = heading.getBoundingClientRect().top - guideScroller.getBoundingClientRect().top + guideScroller.scrollTop;
+    guideScroller.scrollTo({ top: Math.max(0, offset - 12), behavior: "smooth" });
+    if (window.matchMedia("(max-width: 820px)").matches) setGuideTocOpen(false);
+    updateGuideToc();
+  });
+
+  if (guideScroller) {
+    let tocFrame = 0;
+    guideScroller.addEventListener("scroll", () => {
+      if (tocFrame) return;
+      tocFrame = requestAnimationFrame(() => {
+        tocFrame = 0;
+        updateGuideToc();
+      });
+    }, { passive: true });
+  }
+
   async function loadGuide() {
     if (guideLoaded || guideLoading) return;
     guideLoading = true;
     const preview = $("readme-preview");
     preview.innerHTML = '<p class="hint">正在加载说明…</p>';
+    $("readme-toc").innerHTML = "";
     try {
       if (!window.MarkdownPreview) throw new Error("Markdown 渲染器未加载");
       const response = await fetch(new URL("instructions.md", document.baseURI), { cache: "no-cache" });
       if (!response.ok) throw new Error(`读取使用说明失败（HTTP ${response.status}）`);
       preview.innerHTML = window.MarkdownPreview.render(await response.text());
+      buildGuideToc();
       guideLoaded = true;
     } catch (error) {
       preview.innerHTML = `<p>说明暂时无法加载：${esc(error.message || error)}</p>
         <button type="button" class="ghost" data-guide-retry>重新加载</button>`;
+      $("readme-layout").classList.add("no-toc");
     } finally {
       guideLoading = false;
     }
@@ -192,8 +284,14 @@
     showAnimatedDialog($("readme-dialog"));
     loadGuide();
   });
-  $("btn-guide-close").addEventListener("click", () => closeAnimatedDialog($("readme-dialog")));
+  $("btn-guide-close").addEventListener("click", () => {
+    setGuideTocOpen(false);
+    closeAnimatedDialog($("readme-dialog"));
+  });
   $("btn-guide-download").addEventListener("click", downloadGuide);
+  $("btn-guide-toc").addEventListener("click", () => {
+    setGuideTocOpen(!$("readme-layout").classList.contains("is-toc-open"));
+  });
   $("readme-dialog").addEventListener("click", (ev) => {
     if (ev.target === $("readme-dialog")) closeAnimatedDialog($("readme-dialog"));
   });
@@ -283,18 +381,22 @@
     $("start-foot-hint").textContent = kind === "plan"
       ? "规划草稿只保存在本地，不会上传"
       : "记录草稿只保存在本地，不会上传";
-    $("recent-panel").hidden = true;
-    if (!$("start-dialog").open) $("start-dialog").showModal();
+    setRecentPanelOpen(false);
+    showAnimatedDialog($("start-dialog"));
   }
 
   function closeStartDialog() {
-    $("start-dialog").close();
+    closeAnimatedDialog($("start-dialog"));
   }
 
   $("btn-start-close").addEventListener("click", closeStartDialog);
   $("btn-start-cancel").addEventListener("click", closeStartDialog);
   $("start-dialog").addEventListener("click", (ev) => {
     if (ev.target === $("start-dialog")) closeStartDialog();
+  });
+  $("start-dialog").addEventListener("cancel", (ev) => {
+    ev.preventDefault();
+    closeStartDialog();
   });
 
   // ---------------- 新建（先选城市，再进入） ----------------
@@ -316,13 +418,34 @@
 
   // ---------------- 最近 ----------------
 
+  function setRecentPanelOpen(open) {
+    $("recent-panel").classList.toggle("is-open", open);
+    $("start-recent").setAttribute("aria-expanded", String(open));
+  }
+
   $("start-recent").addEventListener("click", () => {
-    $("recent-panel").hidden = false;
+    setRecentPanelOpen(true);
     renderRecent();
   });
 
   $("btn-recent-back").addEventListener("click", () => {
-    $("recent-panel").hidden = true;
+    setRecentPanelOpen(false);
+  });
+
+  $("btn-recent-clear").addEventListener("click", () => {
+    const total = D.list("plan").length + D.list("record").length;
+    if (!total) {
+      toast("浏览器中没有保存的草稿");
+      return;
+    }
+    if (!confirm(`确定清空浏览器中保存的全部 ${total} 份草稿（规划与记录）吗？\n此操作不可撤销。`)) return;
+    const cleared = D.clear();
+    if (cleared < 0) {
+      toast("清空失败：浏览器阻止了本地存储访问");
+      return;
+    }
+    renderRecent();
+    toast(`已清空 ${cleared} 份草稿`);
   });
 
   function renderRecent() {

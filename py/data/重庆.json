@@ -107,12 +107,12 @@
       "ring": true,
       "directions": [
         {
-          "label": "顺时针(重庆西站→重庆西站)",
+          "label": "顺时针",
           "terminal": null,
           "reverse": false
         },
         {
-          "label": "逆时针(重庆西站→重庆西站)",
+          "label": "逆时针",
           "terminal": null,
           "reverse": true
         }
@@ -1316,14 +1316,14 @@
   "through_services": [
     {
       "id": "cq_through_m5_m0_m4",
-      "name": "重庆轨道交通5号线—环线—4号线直快车",
-      "short_name": "跨线直快车",
+      "name": "重庆轨道交通5号线—环线—4号线跨线车",
+      "short_name": "跨线车",
       "type": "metro",
       "color": "#B35A20",
       "color2": "",
       "operator": "",
-      "headway_rush": 30,
-      "headway_normal": 30,
+      "headway_rush": 10,
+      "headway_normal": 15,
       "segments": [
         {
           "line_id": "cq_m5",

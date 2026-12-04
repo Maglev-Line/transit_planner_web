@@ -1,6 +1,6 @@
 /* 运转计划助手 · 线路数据工坊
  *
- * 纯前端编辑器：所有校验委托 Python 内核（TP.validateCity），本文件只负责
+ * 纯前端编辑器：所有校验委托规划内核（TP.validateCity），本文件只负责
  * 状态、线路图渲染与交互。提交审核与导出 JSON 分别走 DataApi / 本地下载。
  */
 (() => {
@@ -12,7 +12,12 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const clone = (v) => JSON.parse(JSON.stringify(v));
   const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+  /** 在 change 事件里重绘容器会移除正在失焦的节点，推迟到事件结束后执行。 */
+  const defer = (fn) => setTimeout(fn, 0);
   const safeColor = (c) => (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(c || "")) ? c : "#888888");
+  const swatchColor = (c1, c2) => (c2
+    ? `linear-gradient(90deg, ${safeColor(c1)} 0 50%, ${safeColor(c2)} 50% 100%) border-box no-repeat`
+    : safeColor(c1));
   const toNumber = (v) => (v === "" || v === null || v === undefined ? NaN : Number(v));
   const palette = ["#2f6feb", "#e23b3b", "#1f8a4c", "#f0a020", "#8b4bd8", "#0c9aa5", "#d4478b", "#5b6472"];
 
@@ -160,6 +165,47 @@
 
   // ---------------- 数据加载 / 规范化 ----------------
 
+  function normalizeExpressList(list) {
+    return Array.isArray(list)
+      ? list.filter((svc) => svc && typeof svc === "object").map((svc, i) => ({
+        ...svc,
+        id: String(svc.id || `express${i + 1}`),
+        name: String(svc.name || "快车"),
+        stops: Array.isArray(svc.stops) ? svc.stops.map(String) : [],
+        section_minutes: Array.isArray(svc.section_minutes) ? svc.section_minutes.map((v) => toNumber(v)) : [],
+        skip_minutes: Number.isFinite(Number(svc.skip_minutes)) ? Number(svc.skip_minutes) : 0.4,
+        headway_text: String(svc.headway_text ?? ""),
+      }))
+      : [];
+  }
+
+  function normalizeThroughServices(list) {
+    return Array.isArray(list)
+      ? list.filter((svc) => svc && typeof svc === "object").map((svc) => ({
+        ...svc,
+        id: String(svc.id ?? ""),
+        name: String(svc.name ?? ""),
+        short_name: String(svc.short_name ?? ""),
+        type: String(svc.type || "metro"),
+        color: String(svc.color || "#888888"),
+        color2: String(svc.color2 || ""),
+        operator: String(svc.operator || ""),
+        headway_rush: Number.isFinite(Number(svc.headway_rush)) ? Number(svc.headway_rush) : 10,
+        headway_normal: Number.isFinite(Number(svc.headway_normal)) ? Number(svc.headway_normal) : 15,
+        segments: Array.isArray(svc.segments)
+          ? svc.segments.filter((seg) => seg && typeof seg === "object").map((seg) => ({
+            ...seg,
+            line_id: String(seg.line_id ?? ""),
+            from_station: String(seg.from_station ?? ""),
+            to_station: String(seg.to_station ?? ""),
+            reverse: Boolean(seg.reverse),
+          }))
+          : [],
+        express: normalizeExpressList(svc.express),
+      }))
+      : [];
+  }
+
   function normalizeLine(raw) {
     const line = raw && typeof raw === "object" ? raw : {};
     const normalized = {
@@ -179,17 +225,7 @@
       first_train: String(line.first_train ?? ""),
       last_train: String(line.last_train ?? ""),
       ring: Boolean(line.ring),
-      express: Array.isArray(line.express)
-        ? line.express.map((svc, i) => ({
-          ...svc,
-          id: String(svc?.id || `express${i + 1}`),
-          name: String(svc?.name || "快车"),
-          stops: Array.isArray(svc?.stops) ? svc.stops.map(String) : [],
-          section_minutes: Array.isArray(svc?.section_minutes) ? svc.section_minutes.map((v) => toNumber(v)) : [],
-          skip_minutes: Number.isFinite(Number(svc?.skip_minutes)) ? Number(svc.skip_minutes) : 0.4,
-          headway_text: String(svc?.headway_text ?? ""),
-        }))
-        : [],
+      express: normalizeExpressList(line.express),
       directions: Array.isArray(line.directions)
         ? line.directions.map((d) => ({
           ...d,
@@ -238,6 +274,7 @@
       aliases: groups(doc.aliases),
       combined_shared_stations: sharedStations,
       station_systems: normalizeStationSystems(doc.station_systems),
+      through_services: normalizeThroughServices(doc.through_services),
     };
   }
 
@@ -507,6 +544,7 @@
     renderSystemMeta();
     renderStationSystemMeta();
     renderGroupMeta();
+    renderThroughEditor();
     renderWalkMeta();
     renderValidation();
   }
@@ -1245,8 +1283,28 @@
           service.stops = service.stops.map((station) => (station === oldName ? newName : station));
         }
       });
+      if (target?.direction_stops) {
+        Object.keys(target.direction_stops).forEach((label) => {
+          target.direction_stops[label] = (target.direction_stops[label] || [])
+            .map((station) => (station === oldName ? newName : station));
+        });
+      }
     };
     renameLabels(line);
+    // 跨线交路的区段与车次停靠站引用站名，改名后一并同步，避免交路断开
+    (state.doc?.through_services || []).forEach((service) => {
+      (service.segments || []).forEach((section) => {
+        if (section.line_id === line.id) {
+          if (section.from_station === oldName) section.from_station = newName;
+          if (section.to_station === oldName) section.to_station = newName;
+        }
+      });
+      (service.express || []).forEach((express) => {
+        if (Array.isArray(express.stops)) {
+          express.stops = express.stops.map((station) => (station === oldName ? newName : station));
+        }
+      });
+    });
     const group = window.LineBranches.groupOf(state.doc?.lines || [], line.id);
     if (!group) return;
     [group.main, ...group.branches].forEach((member) => {
@@ -1689,46 +1747,362 @@
     return String(text || "").split(/[、,，;；|/]+/).map((s) => s.trim()).filter(Boolean);
   }
 
+  /** 编辑器内可建议的全部车站（线路站表 + 强互通系统车站）。 */
+  function editorStations() {
+    const names = [];
+    const seen = new Set();
+    const add = (station) => {
+      const value = String(station ?? "").trim();
+      if (value && !seen.has(value)) {
+        seen.add(value);
+        names.push(value);
+      }
+    };
+    (state.doc?.lines || []).forEach((line) => (line.stations || []).forEach(add));
+    (state.doc?.station_systems || []).forEach((system) => (system.stations || []).forEach(add));
+    return names;
+  }
+
+  function editorSystemOptions(selected = "") {
+    const systems = [...new Set([
+      ...(state.doc?.systems || []),
+      ...(state.doc?.station_systems || []).map((system) => system.name).filter(Boolean),
+      selected,
+    ].filter(Boolean))];
+    return systems
+      .map((system) => `<option value="${esc(system)}" ${system === selected ? "selected" : ""}>${esc(system)}</option>`)
+      .join("");
+  }
+
+  function stationSelectOptions(stations, selected) {
+    return (stations || [])
+      .map((station) => `<option value="${esc(station)}" ${station === selected ? "selected" : ""}>${esc(station)}</option>`)
+      .join("");
+  }
+
   function renderGroupMeta() {
     const doc = state.doc;
     if (!doc) {
       $("group-meta").innerHTML = "";
       return;
     }
-    const block = (kind, label, hint) => {
-      const groups = doc[kind] || [];
-      const groupText = (group) => kind === "transfers"
-        ? group.map((endpoint) => typeof endpoint === "string"
-          ? endpoint
-          : `${endpoint.system ? `${endpoint.system}|` : ""}${endpoint.station}`).join("、")
-        : group.join("、");
-      return `<div class="ed-group-block">
-        <div class="hint"><b>${label}</b>：${hint}</div>
-        ${groups.map((group, i) => `<div class="ed-group-row">
-          <input data-group="${kind}" data-index="${i}" type="text" value="${esc(groupText(group))}" placeholder="${kind === "transfers" ? "系统1|站名1、系统2|站名2" : "站名1、站名2"}">
-          <button type="button" data-del-group="${kind}" data-index="${i}" title="删除这一组">✕</button>
-        </div>`).join("")}
-        <button type="button" class="ed-add-btn" data-add-group="${kind}">＋ 添加${label}</button>
+    const datalist = `<datalist id="ed-station-options">${editorStations()
+      .map((station) => `<option value="${esc(station)}"></option>`).join("")}</datalist>`;
+
+    const transferGroups = (doc.transfers || []).map((group, i) => {
+      const endpoints = group.map((endpoint, j) => {
+        const legacy = typeof endpoint === "string";
+        const station = legacy ? endpoint : endpoint.station;
+        const system = legacy ? "" : endpoint.system;
+        return `<div class="ed-endpoint${legacy ? " is-legacy" : ""}">
+          <input data-transfer-station data-group="${i}" data-endpoint="${j}" list="ed-station-options"
+                 type="text" value="${esc(station)}" placeholder="站名">
+          <select data-transfer-system data-group="${i}" data-endpoint="${j}" aria-label="所属系统">
+            <option value="" ${system ? "" : "selected"}>${legacy ? "（旧格式：未指定系统）" : "（选择系统）"}</option>
+            ${editorSystemOptions(system)}
+          </select>
+          <button type="button" class="danger" data-del-transfer-endpoint data-group="${i}" data-endpoint="${j}" title="删除该端点">✕</button>
+        </div>`;
+      }).join("");
+      return `<div class="ed-group-block ed-transfer" data-transfer-group="${i}">
+        <div class="ed-group-head">
+          <b>转乘组 ${i + 1}</b>
+          <span class="hint">同一物理车站、不同付费系统；按「转乘」另起付费区</span>
+          <div class="spacer"></div>
+          <button type="button" class="danger" data-del-transfer-group="${i}">删除整组</button>
+        </div>
+        <div class="ed-endpoint-list">${endpoints}</div>
+        <button type="button" class="ed-add-btn" data-add-transfer-endpoint="${i}">＋ 添加端点</button>
       </div>`;
-    };
-    $("group-meta").innerHTML = block("transfers", "转乘站对", "每个端点写成「系统|站名」，只有声明的跨系统站对可转乘")
-      + block("aliases", "同站异名", "同一车站、仅名称不同，不出闸");
+    }).join("");
+
+    const aliasGroups = (doc.aliases || []).map((group, i) => {
+      const rows = group.map((station, j) => `<div class="ed-endpoint">
+        <input data-alias-station data-group="${i}" data-endpoint="${j}" list="ed-station-options"
+               type="text" value="${esc(station)}" placeholder="站名">
+        <button type="button" class="danger" data-del-alias-station data-group="${i}" data-endpoint="${j}" title="删除该站名">✕</button>
+      </div>`).join("");
+      return `<div class="ed-group-block ed-alias" data-alias-group="${i}">
+        <div class="ed-group-head">
+          <b>异名组 ${i + 1}</b>
+          <span class="hint">同一系统、同一车站的不同写法；不出闸</span>
+          <div class="spacer"></div>
+          <button type="button" class="danger" data-del-alias-group="${i}">删除整组</button>
+        </div>
+        <div class="ed-endpoint-list">${rows}</div>
+        <button type="button" class="ed-add-btn" data-add-alias-station="${i}">＋ 添加站名</button>
+      </div>`;
+    }).join("");
+
+    $("group-meta").innerHTML = `
+      <div class="ed-group-block ed-transfer-block">
+        <div class="hint"><b>转乘站对</b>：每个端点由「系统 + 站名」组成，至少两个不同系统的端点才能转乘。</div>
+        ${transferGroups || '<p class="hint">尚未声明转乘站对。</p>'}
+        <button type="button" class="ed-add-btn" data-add-transfer-group="1">＋ 添加转乘组</button>
+      </div>
+      <div class="ed-group-block ed-alias-block">
+        <div class="hint"><b>同站异名</b>：同一车站、仅名称写法不同（如「西塱」与「西朗」）。</div>
+        ${aliasGroups || '<p class="hint">尚未声明同站异名。</p>'}
+        <button type="button" class="ed-add-btn" data-add-alias-group="1">＋ 添加异名组</button>
+      </div>
+      ${datalist}`;
   }
 
-  function parseTransferGroup(text, previousGroup = []) {
-    return String(text || "").split(/[、,，;；]+/).map((token) => {
-      const value = token.trim();
-      const separator = value.indexOf("|");
-      if (separator >= 0) {
-        return { system: value.slice(0, separator).trim(), station: value.slice(separator + 1).trim() };
+  /** 按区段推算跨线交路的贯通站表；与内核 with_through_services 的规则保持一致。 */
+  function throughRoute(service) {
+    const lines = state.doc?.lines || [];
+    const stations = [];
+    const minutes = [];
+    const segments = service?.segments || [];
+    const fail = (si, message) => ({ stations: [], minutes: [], error: `第 ${si + 1} 段：${message}` });
+    for (let si = 0; si < segments.length; si += 1) {
+      const section = segments[si];
+      const line = lines.find((item) => item.id === section.line_id);
+      if (!line) return fail(si, "未找到所用线路");
+      const start = (line.stations || []).indexOf(section.from_station);
+      const end = (line.stations || []).indexOf(section.to_station);
+      if (start < 0 || end < 0) return fail(si, `起终站不在线路「${line.name}」上`);
+      if (start === end) return fail(si, "起终站不能相同");
+      let indices;
+      let minuteIndices;
+      if (line.ring) {
+        const closing = line.stations.length >= 2 && line.stations[0] === line.stations[line.stations.length - 1];
+        const count = closing ? line.stations.length - 1 : line.stations.length;
+        const from = ((start % count) + count) % count;
+        const to = ((end % count) + count) % count;
+        const sign = section.reverse ? -1 : 1;
+        indices = [from];
+        while (indices[indices.length - 1] !== to) {
+          indices.push((indices[indices.length - 1] + sign + count) % count);
+          if (indices.length > count) return fail(si, "环线沿该方向无法到达终点");
+        }
+        minuteIndices = indices.slice(0, -1).map((index) => (
+          sign > 0 ? index : (index - 1 + count) % count
+        ));
+      } else {
+        if (section.reverse) return fail(si, "反向仅适用于环线区段");
+        const sign = end > start ? 1 : -1;
+        indices = [];
+        for (let index = start; index !== end + sign; index += sign) indices.push(index);
+        minuteIndices = indices.slice(0, -1).map((index) => (sign > 0 ? index : index - 1));
       }
-      if (previousGroup.some((endpoint) => typeof endpoint === "string" && endpoint === value)) {
-        return value;
+      const segmentStations = indices.map((index) => line.stations[index]);
+      const segmentMinutes = minuteIndices.map((index) => Number(line.travel_minutes[index]));
+      if (segmentMinutes.length !== segmentStations.length - 1
+        || segmentMinutes.some((value) => !Number.isFinite(value))) {
+        return fail(si, "区间时长不完整");
       }
-      return { station: value, system: "" };
-    }).filter((endpoint) => (
-      typeof endpoint === "string" ? endpoint : endpoint.station
-    ));
+      if (stations.length && stations[stations.length - 1] !== segmentStations[0]) {
+        return fail(si, `与上一段未在同一车站衔接（${stations[stations.length - 1]} ≠ ${segmentStations[0]}）`);
+      }
+      stations.push(...(stations.length ? segmentStations.slice(1) : segmentStations));
+      minutes.push(...segmentMinutes);
+    }
+    if (stations.length < 2) return { stations: [], minutes: [], error: "至少需要两个连续车站" };
+    return { stations, minutes, error: "" };
+  }
+
+  function throughRouteHtml(route) {
+    if (route.error) return `<div class="ed-route-error">${esc(route.error)}</div>`;
+    const chain = route.stations.map((station, index) => (
+      `<span class="st">${esc(station)}</span>`
+      + (index < route.minutes.length ? `<span class="seg-min">${esc(route.minutes[index])}′</span>` : "")
+    )).join("");
+    return `<div class="hint">贯通站表：${route.stations.length} 站 / ${route.minutes.length} 段</div>
+      <div class="station-chain">${chain}</div>`;
+  }
+
+  function throughSegmentHtml(service, si, section, sj) {
+    const line = (state.doc?.lines || []).find((item) => item.id === section.line_id);
+    const stations = line?.stations || [];
+    const lineOptions = (state.doc?.lines || [])
+      .map((item) => `<option value="${esc(item.id)}" ${item.id === section.line_id ? "selected" : ""}>${esc(item.name)}</option>`)
+      .join("");
+    return `<div class="ed-through-segment">
+      <select data-tseg-field="line_id" data-t="${si}" data-s="${sj}" aria-label="线路">
+        <option value="" ${section.line_id ? "" : "selected"}>（选择线路）</option>
+        ${lineOptions}
+      </select>
+      <select data-tseg-field="from_station" data-t="${si}" data-s="${sj}" aria-label="起始站">
+        ${stationSelectOptions(stations, section.from_station)}
+      </select>
+      <span class="ed-arrow">→</span>
+      <select data-tseg-field="to_station" data-t="${si}" data-s="${sj}" aria-label="终点站">
+        ${stationSelectOptions(stations, section.to_station)}
+      </select>
+      <label class="check" title="环线沿站表反向运行（非环线请保持不勾选）">
+        <input type="checkbox" data-tseg-field="reverse" data-t="${si}" data-s="${sj}"
+               ${section.reverse ? "checked" : ""}> 反向
+      </label>
+      <button type="button" class="danger" data-del-through-segment="${si}" data-s="${sj}" title="删除该区段">✕</button>
+    </div>`;
+  }
+
+  function throughExpressHtml(service, si, express, xi, route) {
+    const routeStations = [...new Set(route.stations || [])];
+    const stops = new Set(Array.isArray(express.stops) ? express.stops : []);
+    const options = routeStations
+      .map((station) => `<option value="${esc(station)}" ${stops.has(station) ? "selected" : ""}>${esc(station)}</option>`)
+      .join("");
+    return `<div class="ed-express-item" data-thexpress="${xi}">
+      <div class="grid3">
+        <div class="field"><span>车次名称</span><input data-thexpress-field="name" data-t="${si}" data-x="${xi}" type="text" value="${esc(express.name || "")}" placeholder="如：直快车"></div>
+        <div class="field"><span>车次 ID</span><input data-thexpress-field="id" data-t="${si}" data-x="${xi}" type="text" value="${esc(express.id || "")}" placeholder="如：direct_fast"></div>
+        <div class="field"><span>班次文字（选填）</span><input data-thexpress-field="headway_text" data-t="${si}" data-x="${xi}" type="text" value="${esc(express.headway_text || "")}" placeholder="如：30 分钟一班"></div>
+      </div>
+      <div class="field">
+        <span>停靠站（按住 Ctrl / ⌘ 多选，按贯通站表顺序勾选）</span>
+        <select multiple size="6" data-thexpress-stops="${xi}" data-t="${si}">${options}</select>
+      </div>
+      <div class="ed-express-foot">
+        <span class="hint">已停 ${(express.stops || []).length} / ${routeStations.length} 站；未填区间时长时按「每跳过 1 站节省 ${esc(express.skip_minutes ?? 0.4)} 分钟」估算。</span>
+        <button type="button" class="danger" data-del-through-express="${si}" data-x="${xi}">删除该车次</button>
+      </div>
+    </div>`;
+  }
+
+  function throughCardHtml(service, si) {
+    const route = throughRoute(service);
+    const types = [...new Set([...state.typeKeys, service.type].filter(Boolean))];
+    const segments = (service.segments || [])
+      .map((section, sj) => throughSegmentHtml(service, si, section, sj))
+      .join("");
+    const expressRows = (service.express || [])
+      .map((express, xi) => throughExpressHtml(service, si, express, xi, route))
+      .join("");
+    return `<section class="ed-through-card" data-through="${si}">
+      <div class="ed-through-card-head">
+        <span class="swatch" style="background:${swatchColor(service.color, service.color2)}"></span>
+        <b>${esc(service.name || service.id || `跨线交路 ${si + 1}`)}</b>
+        <span class="tag">跨线交路</span>
+        <span class="hint">${route.error ? `⚠ ${esc(route.error)}` : `${route.stations.length} 站 · ${route.minutes.length} 段`}</span>
+        <div class="spacer"></div>
+        <button type="button" class="danger" data-del-through="${si}">删除该交路</button>
+      </div>
+      <div class="grid3">
+        <div class="field"><span>交路 ID（同一城市内唯一）</span><input data-through-field="id" data-t="${si}" type="text" value="${esc(service.id)}"></div>
+        <div class="field"><span>线路名称</span><input data-through-field="name" data-t="${si}" type="text" value="${esc(service.name)}"></div>
+        <div class="field"><span>简称</span><input data-through-field="short_name" data-t="${si}" type="text" value="${esc(service.short_name)}"></div>
+        <div class="field"><span>交通类型</span><select data-through-field="type" data-t="${si}">${types.map((key) => `<option value="${esc(key)}" ${key === service.type ? "selected" : ""}>${esc(typeLabel(key))}</option>`).join("")}</select></div>
+        <div class="field"><span>高峰间隔（分钟，0 = 不定班）</span><input data-through-field="headway_rush" data-t="${si}" type="number" min="0" step="1" value="${esc(service.headway_rush)}"></div>
+        <div class="field"><span>平峰间隔（分钟）</span><input data-through-field="headway_normal" data-t="${si}" type="number" min="0" step="1" value="${esc(service.headway_normal)}"></div>
+        <div class="field"><span>运营方</span><input data-through-field="operator" data-t="${si}" type="text" value="${esc(service.operator)}"></div>
+        <div class="field"><span>标志色</span>
+          <div class="row">
+            <input type="color" data-through-field="color" data-t="${si}" value="${safeColor(service.color)}">
+            <label class="check"><input type="checkbox" data-through-field="color2-on" data-t="${si}" ${service.color2 ? "checked" : ""}> 双色</label>
+            <input type="color" data-through-field="color2" data-t="${si}" value="${safeColor(service.color2 || "#ffffff")}" ${service.color2 ? "" : "disabled"}>
+          </div>
+        </div>
+      </div>
+      <div class="ed-through-segments">
+        <b>区段</b>
+        <span class="hint">按顺序选择既有线路的一段；相邻区段必须在同一车站衔接，环线区段可勾选「反向」。</span>
+        ${segments || '<p class="hint">尚未添加区段。</p>'}
+        <button type="button" class="ed-add-btn" data-add-through-segment="${si}">＋ 添加区段</button>
+      </div>
+      <div class="ed-through-route">
+        <b>贯通预览</b>
+        ${throughRouteHtml(route)}
+      </div>
+      <div class="ed-express ed-through-express">
+        <b>车次 / 车种</b>
+        <span class="hint">不添加车种时，这条跨线交路按站站停运行；添加「直快车」等车种后，可在添加行程时选择。</span>
+        ${expressRows || '<p class="hint" style="margin:6px 0">暂无其他车次：按站站停运行。</p>'}
+        <button type="button" data-add-through-express="${si}">＋ 添加车次</button>
+      </div>
+    </section>`;
+  }
+
+  function renderThroughEditor() {
+    const box = $("view-through");
+    if (!box) return;
+    const doc = state.doc;
+    if (!doc) {
+      box.innerHTML = `<p class="hint">尚未加载数据</p>`;
+      return;
+    }
+    const services = doc.through_services || [];
+    box.innerHTML = `<div class="ed-through">
+      <div class="ed-through-head">
+        <div>
+          <b>跨线车次（贯通交路）</b>
+          <span class="hint">把多条既有线路串成一条跨线交路。加载后它会作为独立线路出现，默认按站站停运行，也可以为它添加直快车等车次。</span>
+        </div>
+        <button type="button" id="btn-add-through">＋ 添加跨线交路</button>
+      </div>
+      ${services.length
+        ? services.map((service, index) => throughCardHtml(service, index)).join("")
+        : '<p class="hint">尚未添加跨线交路。</p>'}
+    </div>`;
+  }
+
+  function addThroughService() {
+    if (!state.doc) return;
+    if (!Array.isArray(state.doc.through_services)) state.doc.through_services = [];
+    const list = state.doc.through_services;
+    let n = list.length + 1;
+    let id = `through_${n}`;
+    while (list.some((service) => service.id === id)) id = `through_${++n}`;
+    const line = (state.doc.lines || [])[0];
+    const stations = line?.stations || [];
+    list.push({
+      id,
+      name: `跨线交路 ${n}`,
+      short_name: `跨线${n}`,
+      type: "metro",
+      color: palette[n % palette.length],
+      color2: "",
+      operator: "",
+      headway_rush: 10,
+      headway_normal: 15,
+      segments: line ? [{
+        line_id: line.id,
+        from_station: stations[0] || "",
+        to_station: stations[stations.length - 1] || "",
+        reverse: false,
+      }] : [],
+      express: [],
+    });
+    touch();
+    renderThroughEditor();
+  }
+
+  function addThroughSegment(index) {
+    const service = state.doc?.through_services?.[index];
+    if (!service) return;
+    const used = new Set((service.segments || []).map((section) => section.line_id));
+    const line = (state.doc.lines || []).find((item) => !used.has(item.id)) || (state.doc.lines || [])[0];
+    const stations = line?.stations || [];
+    service.segments.push({
+      line_id: line?.id || "",
+      from_station: stations[0] || "",
+      to_station: stations[stations.length - 1] || "",
+      reverse: false,
+    });
+    touch();
+    renderThroughEditor();
+  }
+
+  function addThroughExpress(index) {
+    const service = state.doc?.through_services?.[index];
+    if (!service) return;
+    if (!Array.isArray(service.express)) service.express = [];
+    const route = throughRoute(service);
+    const stations = route.stations || [];
+    let n = service.express.length + 1;
+    let id = `fast${n}`;
+    while (service.express.some((express) => express.id === id)) id = `fast${++n}`;
+    service.express.push({
+      id,
+      name: n === 1 ? "直快车" : `快车 ${n}`,
+      stops: stations.length >= 2 ? [stations[0], stations[stations.length - 1]] : [...stations],
+      section_minutes: [],
+      skip_minutes: 0.4,
+      headway_text: "",
+    });
+    touch();
+    renderThroughEditor();
   }
 
   function renderWalkMeta() {
@@ -2652,32 +3026,227 @@
     });
 
     $("group-meta").addEventListener("input", (ev) => {
-      const el = ev.target.closest("[data-group]");
-      if (!el || !state.doc) return;
-      const kind = el.dataset.group;
-      const inputs = [...$("group-meta").querySelectorAll(`input[data-group="${kind}"]`)];
-      state.doc[kind] = inputs.map((input) => (
-        kind === "transfers"
-          ? parseTransferGroup(input.value, state.doc[kind][Number(input.dataset.index)])
-          : splitNames(input.value)
-      ));
+      if (!state.doc) return;
+      const transferInput = ev.target.closest("[data-transfer-station]");
+      if (transferInput) {
+        const group = state.doc.transfers?.[Number(transferInput.dataset.group)];
+        const index = Number(transferInput.dataset.endpoint);
+        if (!group || !(index in group)) return;
+        if (typeof group[index] === "string") group[index] = transferInput.value;
+        else group[index].station = transferInput.value;
+        touch();
+        return;
+      }
+      const aliasInput = ev.target.closest("[data-alias-station]");
+      if (aliasInput) {
+        const group = state.doc.aliases?.[Number(aliasInput.dataset.group)];
+        const index = Number(aliasInput.dataset.endpoint);
+        if (!group || index >= group.length) return;
+        group[index] = aliasInput.value;
+        touch();
+      }
+    });
+    $("group-meta").addEventListener("change", (ev) => {
+      if (!state.doc) return;
+      const systemSelect = ev.target.closest("[data-transfer-system]");
+      if (!systemSelect) return;
+      const group = state.doc.transfers?.[Number(systemSelect.dataset.group)];
+      const index = Number(systemSelect.dataset.endpoint);
+      if (!group || !(index in group)) return;
+      const current = group[index];
+      if (typeof current === "string") group[index] = { station: current, system: systemSelect.value };
+      else current.system = systemSelect.value;
       touch();
+      defer(renderGroupMeta);
     });
     $("group-meta").addEventListener("click", (ev) => {
-      const add = ev.target.closest("[data-add-group]");
-      if (add) {
-        state.doc[add.dataset.addGroup].push(add.dataset.addGroup === "transfers"
-          ? [{ station: "站名1", system: "系统1" }, { station: "站名2", system: "系统2" }]
-          : ["站名1", "站名2"]);
+      if (!state.doc) return;
+      if (ev.target.closest("[data-add-transfer-group]")) {
+        state.doc.transfers.push([
+          { station: "", system: "" },
+          { station: "", system: "" },
+        ]);
         touch();
         renderGroupMeta();
         return;
       }
-      const del = ev.target.closest("[data-del-group]");
-      if (del) {
-        state.doc[del.dataset.delGroup].splice(Number(del.dataset.index), 1);
+      if (ev.target.closest("[data-add-alias-group]")) {
+        state.doc.aliases.push(["", ""]);
         touch();
         renderGroupMeta();
+        return;
+      }
+      const addEndpoint = ev.target.closest("[data-add-transfer-endpoint]");
+      if (addEndpoint) {
+        const group = state.doc.transfers?.[Number(addEndpoint.dataset.addTransferEndpoint)];
+        if (!group) return;
+        group.push({ station: "", system: "" });
+        touch();
+        renderGroupMeta();
+        return;
+      }
+      const delEndpoint = ev.target.closest("[data-del-transfer-endpoint]");
+      if (delEndpoint) {
+        const group = state.doc.transfers?.[Number(delEndpoint.dataset.group)];
+        if (!group) return;
+        group.splice(Number(delEndpoint.dataset.endpoint), 1);
+        touch();
+        renderGroupMeta();
+        return;
+      }
+      const addAlias = ev.target.closest("[data-add-alias-station]");
+      if (addAlias) {
+        const group = state.doc.aliases?.[Number(addAlias.dataset.addAliasStation)];
+        if (!group) return;
+        group.push("");
+        touch();
+        renderGroupMeta();
+        return;
+      }
+      const delAlias = ev.target.closest("[data-del-alias-station]");
+      if (delAlias) {
+        const group = state.doc.aliases?.[Number(delAlias.dataset.group)];
+        if (!group) return;
+        group.splice(Number(delAlias.dataset.endpoint), 1);
+        touch();
+        renderGroupMeta();
+        return;
+      }
+      const delTransfer = ev.target.closest("[data-del-transfer-group]");
+      if (delTransfer) {
+        state.doc.transfers.splice(Number(delTransfer.dataset.delTransferGroup), 1);
+        touch();
+        renderGroupMeta();
+        return;
+      }
+      const delAliasGroup = ev.target.closest("[data-del-alias-group]");
+      if (delAliasGroup) {
+        state.doc.aliases.splice(Number(delAliasGroup.dataset.delAliasGroup), 1);
+        touch();
+        renderGroupMeta();
+      }
+    });
+
+    $("view-through").addEventListener("input", (ev) => {
+      if (!state.doc) return;
+      const field = ev.target.closest("[data-through-field]");
+      if (field) {
+        const service = state.doc.through_services?.[Number(field.dataset.t)];
+        if (!service) return;
+        const key = field.dataset.throughField;
+        if (key === "color2-on") return;
+        service[key] = field.type === "number" ? Number(field.value) : field.value;
+        touch();
+        return;
+      }
+      const expressField = ev.target.closest("[data-thexpress-field]");
+      if (expressField) {
+        const service = state.doc.through_services?.[Number(expressField.dataset.t)];
+        const express = service?.express?.[Number(expressField.dataset.x)];
+        if (!express) return;
+        express[expressField.dataset.thexpressField] = expressField.value;
+        touch();
+      }
+    });
+    $("view-through").addEventListener("change", (ev) => {
+      if (!state.doc) return;
+      const field = ev.target.closest("[data-through-field]");
+      if (field) {
+        const service = state.doc.through_services?.[Number(field.dataset.t)];
+        if (!service) return;
+        const key = field.dataset.throughField;
+        if (key === "color2-on") {
+          service.color2 = ev.target.checked
+            ? (service.color2 && service.color2 !== "#ffffff" ? service.color2 : "#ffffff")
+            : "";
+        } else {
+          service[key] = ev.target.type === "number" ? Number(ev.target.value) : ev.target.value;
+        }
+        touch();
+        defer(renderThroughEditor);
+        return;
+      }
+      const segmentField = ev.target.closest("[data-tseg-field]");
+      if (segmentField) {
+        const service = state.doc.through_services?.[Number(segmentField.dataset.t)];
+        const section = service?.segments?.[Number(segmentField.dataset.s)];
+        if (!section) return;
+        const key = segmentField.dataset.tsegField;
+        if (key === "line_id") {
+          section.line_id = segmentField.value;
+          const line = (state.doc.lines || []).find((item) => item.id === section.line_id);
+          section.from_station = line?.stations[0] || "";
+          section.to_station = line?.stations[line.stations.length - 1] || "";
+          section.reverse = false;
+        } else if (key === "reverse") {
+          section.reverse = segmentField.checked;
+        } else {
+          section[key] = segmentField.value;
+        }
+        touch();
+        defer(renderThroughEditor);
+        return;
+      }
+      const stopsSelect = ev.target.closest("[data-thexpress-stops]");
+      if (stopsSelect) {
+        const service = state.doc.through_services?.[Number(stopsSelect.dataset.t)];
+        const express = service?.express?.[Number(stopsSelect.dataset.thexpressStops)];
+        if (!express) return;
+        const chosen = new Set([...stopsSelect.selectedOptions].map((option) => option.value));
+        const route = throughRoute(service);
+        express.stops = [...new Set(route.stations || [])].filter((station) => chosen.has(station));
+        touch();
+        const hint = stopsSelect.closest(".ed-express-item")?.querySelector(".ed-express-foot .hint");
+        if (hint) {
+          hint.textContent = `已停 ${express.stops.length} / ${new Set(route.stations).size} 站；未填区间时长时按「每跳过 1 站节省 ${express.skip_minutes ?? 0.4} 分钟」估算。`;
+        }
+      }
+    });
+    $("view-through").addEventListener("click", (ev) => {
+      if (!state.doc) return;
+      if (ev.target.closest("#btn-add-through")) {
+        addThroughService();
+        return;
+      }
+      const addSegment = ev.target.closest("[data-add-through-segment]");
+      if (addSegment) {
+        addThroughSegment(Number(addSegment.dataset.addThroughSegment));
+        return;
+      }
+      const delSegment = ev.target.closest("[data-del-through-segment]");
+      if (delSegment) {
+        const service = state.doc.through_services?.[Number(delSegment.dataset.delThroughSegment)];
+        if (!service) return;
+        service.segments.splice(Number(delSegment.dataset.s), 1);
+        touch();
+        renderThroughEditor();
+        return;
+      }
+      const addExpress = ev.target.closest("[data-add-through-express]");
+      if (addExpress) {
+        addThroughExpress(Number(addExpress.dataset.addThroughExpress));
+        return;
+      }
+      const delExpress = ev.target.closest("[data-del-through-express]");
+      if (delExpress) {
+        const service = state.doc.through_services?.[Number(delExpress.dataset.delThroughExpress)];
+        if (!service) return;
+        const index = Number(delExpress.dataset.x);
+        const express = service.express?.[index];
+        if (!express || !confirm(`删除车次「${express.name || express.id}」？`)) return;
+        service.express.splice(index, 1);
+        touch();
+        renderThroughEditor();
+        return;
+      }
+      const delThrough = ev.target.closest("[data-del-through]");
+      if (delThrough) {
+        const index = Number(delThrough.dataset.delThrough);
+        const service = state.doc.through_services?.[index];
+        if (!service || !confirm(`删除跨线交路「${service.name || service.id}」？`)) return;
+        state.doc.through_services.splice(index, 1);
+        touch();
+        renderThroughEditor();
       }
     });
 
@@ -2763,7 +3332,16 @@
     if (field === "color2-on" || field === "ring") return;
     const line = selectedLine();
     if (!line) return;
+    const previous = line[field];
     line[field] = el.type === "number" ? Number(el.value) : el.value;
+    // 线路 ID 被交路区段引用，改名后同步，避免跨线车次指向已不存在的线路
+    if (field === "id" && previous && previous !== line.id) {
+      (state.doc?.through_services || []).forEach((service) => {
+        (service.segments || []).forEach((section) => {
+          if (section.line_id === previous) section.line_id = line.id;
+        });
+      });
+    }
     touch();
     renderMap();
     if (["id", "name", "short_name", "system", "type", "color", "color2"].includes(field)) refreshLineListSoon();
@@ -2823,6 +3401,7 @@
     });
     $("view-map").hidden = view !== "map";
     $("view-props").hidden = view !== "props";
+    $("view-through").hidden = view !== "through";
     $("view-json").hidden = view !== "json";
     if (view === "json") {
       $("json-error").hidden = true;
@@ -2832,6 +3411,8 @@
       renderStationEditor();
     } else if (view === "props") {
       renderProps();
+    } else if (view === "through") {
+      renderThroughEditor();
     }
   }
 

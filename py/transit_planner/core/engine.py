@@ -189,7 +189,7 @@ def direction_label(line: Line, station_idx: int) -> str:
     return line.directions[0].label
 
 
-def _section_minutes(line: Line, a: str, b: str) -> float:
+def section_minutes(line: Line, a: str, b: str) -> float:
     """线路上任意两站之间的基础运行分钟（含沿途全部中间区间）。"""
     i, j = line.station_index(a), line.station_index(b)
     lo, hi = min(i, j), max(i, j)
@@ -208,7 +208,7 @@ def express_section_minutes(line: Line, svc, a: str, b: str) -> float:
         return float(svc.section_minutes[i])
     if j < i and len(svc.section_minutes) > j:
         return float(svc.section_minutes[j])
-    base = _section_minutes(line, a, b)
+    base = section_minutes(line, a, b)
     skipped = max(0, abs(line.station_index(b) - line.station_index(a)) - 1)
     saving = max(0.0, float(svc.skip_minutes)) * skipped
     return max(base * 0.35, base - saving)
@@ -274,7 +274,7 @@ def compute_step(line: Line, direction: Direction, from_station: str, to_station
         to_i = own_stops.index(to_station)
         if from_i == to_i:
             raise LineError("起点与终点相同")
-        minutes = _section_minutes(line, from_station, to_station)
+        minutes = section_minutes(line, from_station, to_station)
         stops = own_stops[from_i:to_i + 1] if from_i < to_i else list(reversed(own_stops[to_i:from_i + 1]))
         return stops, minutes
     else:
@@ -426,23 +426,35 @@ def pick_direction(line: Line, from_station: str, to_station: str,
                    service_id: str = "") -> Direction | None:
     """根据起终点自动选择可乘坐的方向（数据库线路用）。
 
-    两个方向都可行（如环线）时返回第一个；无法到达返回 None。
-    service_id 非空时按快车停靠站表判断可达性。
+    优先返回走向与行程一致的可行方向（上下行停靠站不同的线路两个方向都可能「可行」，
+    但只有走向正确的那一个才是实际乘坐方向）；环线等多解情形退回第一个可行方向。
+    无法到达返回 None。service_id 非空时按快车停靠站表判断可达性。
     """
     try:
         from_idx = line.station_index(from_station)
         to_idx = line.station_index(to_station)
     except LineError:
         return None
-    if from_idx == to_idx:
+    if from_idx == to_idx and not line.ring:
         return None
+    candidates: list[Direction] = []
     for d in line.directions:
         try:
             compute_step(line, d, from_station, to_station, service_id)
-            return d
+            candidates.append(d)
         except LineError:
             continue
-    return None
+    if not candidates:
+        return None
+    ascending = to_idx > from_idx
+    for d in candidates:
+        try:
+            sign = direction_sign(line, d)
+        except LineError:
+            continue
+        if line.ring or (sign > 0) == ascending:
+            return d
+    return candidates[0]
 
 
 def evaluate_manual_step(step: Step, prev_arrival: str | None, default_walk: float,
