@@ -299,7 +299,7 @@
     search.focus();
   }
 
-  /** 以 Promise 形式打开：返回城市名（纯手动为空串），取消则为 null。 */
+  /** 以 Promise 形式打开：单选返回城市名，多选返回城市名数组，取消返回 null。 */
   function pick(options = {}) {
     return new Promise((resolve) => {
       let settled = false;

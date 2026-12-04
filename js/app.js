@@ -105,7 +105,9 @@
   }
 
   function tripCities(trip) {
-    const names = Array.isArray(trip?.cities) ? trip.cities : (trip?.city ? [trip.city] : []);
+    const names = Array.isArray(trip?.cities) && trip.cities.length
+      ? trip.cities
+      : (trip?.city ? [trip.city] : []);
     return [...new Set(names.map((name) => String(name || "").trim()).filter(Boolean))];
   }
 

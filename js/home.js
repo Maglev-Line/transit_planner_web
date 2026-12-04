@@ -402,14 +402,19 @@
   // ---------------- 新建（先选城市，再进入） ----------------
 
   $("start-new").addEventListener("click", async () => {
-    const city = await window.CityPicker.pick({ title: "选择城市", current: "" });
-    if (city === null) return;
+    const cities = await window.CityPicker.pick({
+      title: "选择城市",
+      multiple: true,
+      selected: [],
+    });
+    if (cities === null) return;
     closeStartDialog();
     const data = D.empty(kind);
-    data.city = city;
+    data.cities = Array.isArray(cities) ? cities : (cities ? [cities] : []);
+    data.city = data.cities.join("、");
     const draft = D.create(kind, {
       title: data.name,
-      city,
+      city: data.city,
       summary: D.summarize(kind, data),
       data,
     });

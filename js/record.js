@@ -212,7 +212,10 @@
     const base = D.empty("record");
     const data = raw && typeof raw === "object" ? raw : {};
     const steps = Array.isArray(data.steps) ? data.steps : (Array.isArray(data.segments) ? data.segments : []);
-    const cities = [...new Set((Array.isArray(data.cities) ? data.cities : (data.city ? [data.city] : []))
+    const cityNames = Array.isArray(data.cities) && data.cities.length
+      ? data.cities
+      : (data.city ? [data.city] : []);
+    const cities = [...new Set(cityNames
       .map((name) => String(name || "").trim()).filter(Boolean))];
     return {
       ...base,
@@ -302,7 +305,9 @@
   }
 
   function recordCities(record) {
-    const names = Array.isArray(record?.cities) ? record.cities : (record?.city ? [record.city] : []);
+    const names = Array.isArray(record?.cities) && record.cities.length
+      ? record.cities
+      : (record?.city ? [record.city] : []);
     return [...new Set(names.map((name) => String(name || "").trim()).filter(Boolean))];
   }
 
