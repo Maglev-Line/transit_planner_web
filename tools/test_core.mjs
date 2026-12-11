@@ -581,8 +581,8 @@ check(xiamenFast9TransferHints.some((item) => item.id === "xm_m3"
 const hongkongDoc = JSON.parse(readFileSync(join(dataDir, "香港.json"), "utf8"));
 TPCore.data.setCityDoc("香港", hongkongDoc);
 const hongkong = JSON.parse(TPCore.api.api_load_city("香港"));
-check(hongkong.ok && hongkong.city.lineCount === 22 && hongkong.city.stationCount === 161,
-  "香港应加载地铁11条、机场快线1条与轻铁10条线路，共161个去重站点");
+check(hongkong.ok && hongkong.city.lineCount === 23 && hongkong.city.stationCount === 161,
+  "香港应加载地铁11条、机场快线1条与轻铁11条线路，共161个去重站点");
 const disneyLine = hongkongDoc.lines[0];
 check(disneyLine.id === "hk_m_disney"
   && disneyLine.name === "港鐵迪士尼線"
@@ -1043,7 +1043,28 @@ const lrt705Hints = JSON.parse(
 check(lrt705Hints.some((item) => item.id === "hk_m_tuen_ma" && item.transfer
   && item.transferStation === "天水圍"),
   "香港輕鐵705应可在天水圍转乘屯馬線");
-const lrt751 = hongkongDoc.lines[20];
+const lrt706 = hongkongDoc.lines[20];
+check(lrt706.id === "hk_lrt_706"
+  && lrt706.name === "香港輕鐵706"
+  && lrt706.short_name === "輕鐵706"
+  && lrt706.type === "tram"
+  && lrt706.color === "#A771A3"
+  && lrt706.system === "轻铁系统"
+  && lrt706.ring === true
+  && lrt706.headway_rush === 15
+  && lrt706.headway_normal === 15
+  && lrt706.directions.length === 1
+  && lrt706.directions[0].label === "单向环行"
+  && lrt706.stations.join("、") === [
+    "天水圍", "天耀", "樂湖", "天瑞", "頌富", "天富", "天逸", "天恆",
+    "濕地公園", "天秀", "天悅", "天榮", "銀座", "天湖", "天慈", "天水圍",
+  ].join("、")
+  && lrt706.travel_minutes.length === 15
+  && lrt706.travel_minutes.every((minutes) => minutes === 3),
+  "香港輕鐵706应为705的反向单向环行线，使用独立标志色");
+check([...lrt706.stations].reverse().join("、") === lrt705.stations.join("、"),
+  "香港輕鐵705与706应为方向相反的两条独立环线");
+const lrt751 = hongkongDoc.lines[21];
 check(lrt751.id === "hk_lrt_751"
   && lrt751.name === "香港輕鐵751"
   && lrt751.short_name === "輕鐵751"
@@ -1075,7 +1096,7 @@ const lrt751TowardsYauOi = JSON.parse(
 ).stations;
 check(lrt751TowardsYauOi.includes("友愛") && !lrt751TowardsYauOi.includes("安定"),
   "香港輕鐵751友愛方向不应停靠安定");
-const lrt761p = hongkongDoc.lines[21];
+const lrt761p = hongkongDoc.lines[22];
 check(lrt761p.id === "hk_lrt_761p"
   && lrt761p.name === "香港輕鐵761P"
   && lrt761p.short_name === "輕鐵761P"

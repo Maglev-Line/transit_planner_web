@@ -997,6 +997,50 @@
       "system": "轻铁系统"
     },
     {
+      "id": "hk_lrt_706",
+      "name": "香港輕鐵706",
+      "short_name": "輕鐵706",
+      "type": "tram",
+      "color": "#A771A3",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "天水圍",
+        "天耀",
+        "樂湖",
+        "天瑞",
+        "頌富",
+        "天富",
+        "天逸",
+        "天恆",
+        "濕地公園",
+        "天秀",
+        "天悅",
+        "天榮",
+        "銀座",
+        "天湖",
+        "天慈",
+        "天水圍"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 15.0,
+      "headway_normal": 15.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": true,
+      "directions": [
+        {
+          "label": "单向环行",
+          "terminal": null,
+          "reverse": false
+        }
+      ],
+      "system": "轻铁系统"
+    },
+    {
       "id": "hk_lrt_751",
       "name": "香港輕鐵751",
       "short_name": "輕鐵751",

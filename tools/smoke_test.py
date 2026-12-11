@@ -1903,7 +1903,7 @@ def check_hongkong() -> None:
         item["id"] == "hk_m_eastrail" and not item["transfer"]
         for item in branch_hints
     ), "港鐵東鐵線主线与支线应可自上水起同站换乘"
-    assert city["city"]["lineCount"] == 22 and city["city"]["stationCount"] == 161
+    assert city["city"]["lineCount"] == 23 and city["city"]["stationCount"] == 161
     island = doc["lines"][3]
     assert island["id"] == "hk_m_island" and island["name"] == "港鐵港島線"
     assert island["short_name"] == "港島線" and island["type"] == "metro"
@@ -2108,7 +2108,7 @@ def check_hongkong() -> None:
     ), "香港輕鐵507应可在屯門转乘屯馬線"
     for lrt_line_id in ("hk_lrt_505", "hk_lrt_507", "hk_lrt_610", "hk_lrt_614", "hk_lrt_614p",
                       "hk_lrt_615", "hk_lrt_615p",
-                      "hk_lrt_705", "hk_lrt_751",
+                      "hk_lrt_705", "hk_lrt_706", "hk_lrt_751",
                       "hk_lrt_761p"):
         detail = call("api_line", lrt_line_id)["line"]
         assert detail["headwayText"] == "15分钟一班", \
@@ -2192,7 +2192,18 @@ def check_hongkong() -> None:
         and item["transferStation"] == "天水圍"
         for item in lrt705_hints
     ), "香港輕鐵705应可在天水圍转乘屯馬線"
-    lrt751 = doc["lines"][20]
+    lrt706 = doc["lines"][20]
+    assert lrt706["id"] == "hk_lrt_706" and lrt706["name"] == "香港輕鐵706"
+    assert lrt706["short_name"] == "輕鐵706" and lrt706["type"] == "tram"
+    assert lrt706["color"] == "#A771A3" and lrt706["system"] == "轻铁系统"
+    assert lrt706["ring"] is True and lrt706["headway_rush"] == 15
+    assert lrt706["stations"] == list(reversed(lrt705["stations"])), \
+        "香港輕鐵706应为705的反向环行线"
+    assert lrt706["travel_minutes"] == [3.0] * 15
+    lrt706_reachable = call("api_reachable", "hk_lrt_706", "单向环行", "天水圍")["stations"]
+    assert lrt706_reachable[0] == "天耀" and lrt706_reachable[-1] == "天慈", \
+        "香港輕鐵706应与705方向相反"
+    lrt751 = doc["lines"][21]
     assert lrt751["id"] == "hk_lrt_751" and lrt751["name"] == "香港輕鐵751"
     assert lrt751["short_name"] == "輕鐵751" and lrt751["type"] == "tram"
     assert lrt751["color"] == "#E7792B" and lrt751["system"] == "轻铁系统"
@@ -2213,7 +2224,7 @@ def check_hongkong() -> None:
     assert "安定" in towards_tin_yat, "天逸方向应停靠安定"
     towards_yau_oi = call("api_reachable", "hk_lrt_751", "友愛方向", "天逸")["stations"]
     assert "安定" not in towards_yau_oi, "友愛方向不应停靠安定"
-    lrt761p = doc["lines"][21]
+    lrt761p = doc["lines"][22]
     assert lrt761p["id"] == "hk_lrt_761p" and lrt761p["name"] == "香港輕鐵761P"
     assert lrt761p["short_name"] == "輕鐵761P" and lrt761p["type"] == "tram"
     assert lrt761p["color"] == "#602A7A" and lrt761p["system"] == "轻铁系统"
@@ -2229,7 +2240,7 @@ def check_hongkong() -> None:
         and item["transferStation"] == "元朗"
         for item in lrt761p_hints
     ), "香港輕鐵761P应可在元朗转乘屯馬線"
-    print("[√] 香港：地铁11条、机场快线、轻铁10条共161个去重站点，上下行分离与环行正常")
+    print("[√] 香港：地铁11条、机场快线、轻铁11条共161个去重站点，双向环行与换乘正常")
 
 
 def check_shaoxing() -> None:
