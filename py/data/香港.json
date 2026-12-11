@@ -1,0 +1,1258 @@
+{
+  "city": "香港",
+  "region": "港澳台",
+  "version": "1.0",
+  "systems": [
+    "地铁系统",
+    "机场快线系统",
+    "轻铁系统"
+  ],
+  "station_systems": {
+    "国家铁路系统": {
+      "type": "national_rail",
+      "stations": [
+        "香港西九龙"
+      ]
+    }
+  },
+  "lines": [
+    {
+      "id": "hk_m_disney",
+      "name": "港鐵迪士尼線",
+      "short_name": "迪士尼線",
+      "type": "metro",
+      "color": "#ED6EA4",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "欣澳",
+        "迪士尼"
+      ],
+      "travel_minutes": [
+        3.0
+      ],
+      "headway_rush": 10.0,
+      "headway_normal": 10.0,
+      "first_train": "06:00",
+      "last_train": "01:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "迪士尼方向",
+          "terminal": "迪士尼",
+          "reverse": false
+        },
+        {
+          "label": "欣澳方向",
+          "terminal": "欣澳",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "hk_m_eastrail",
+      "name": "港鐵東鐵線",
+      "short_name": "東鐵線",
+      "type": "metro",
+      "color": "#61B9E8",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "金鐘",
+        "會展",
+        "紅磡",
+        "旺角東",
+        "九龍塘",
+        "大圍",
+        "沙田",
+        "火炭",
+        "大學",
+        "大埔墟",
+        "太和",
+        "粉嶺",
+        "上水",
+        "羅湖"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 5.0,
+      "headway_normal": 5.0,
+      "first_train": "06:00",
+      "last_train": "01:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "羅湖方向",
+          "terminal": "羅湖",
+          "reverse": false
+        },
+        {
+          "label": "金鐘方向",
+          "terminal": "金鐘",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "hk_m_eastrail_branch",
+      "name": "港鐵東鐵線支线",
+      "short_name": "東鐵線支线",
+      "type": "metro",
+      "color": "#61B9E8",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "金鐘",
+        "會展",
+        "紅磡",
+        "旺角東",
+        "九龍塘",
+        "大圍",
+        "沙田",
+        "火炭",
+        "大學",
+        "大埔墟",
+        "太和",
+        "粉嶺",
+        "上水",
+        "落馬洲"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 5.0,
+      "headway_normal": 5.0,
+      "first_train": "06:00",
+      "last_train": "01:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "落馬洲方向",
+          "terminal": "落馬洲",
+          "reverse": false
+        },
+        {
+          "label": "金鐘方向",
+          "terminal": "金鐘",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "hk_m_island",
+      "name": "港鐵港島線",
+      "short_name": "港島線",
+      "type": "metro",
+      "color": "#0573B9",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "堅尼地城",
+        "香港大學",
+        "西營盤",
+        "上環",
+        "中環",
+        "金鐘",
+        "灣仔",
+        "銅鑼灣",
+        "天後",
+        "炮台山",
+        "北角",
+        "鰂魚涌",
+        "太古",
+        "西灣河",
+        "筲箕灣",
+        "杏花邨",
+        "柴灣"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 5.0,
+      "headway_normal": 5.0,
+      "first_train": "06:00",
+      "last_train": "01:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "柴灣方向",
+          "terminal": "柴灣",
+          "reverse": false
+        },
+        {
+          "label": "堅尼地城方向",
+          "terminal": "堅尼地城",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "hk_m_kwuntong",
+      "name": "港鐵觀塘線",
+      "short_name": "觀塘線",
+      "type": "metro",
+      "color": "#01A037",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "黃埔",
+        "何文田",
+        "油麻地",
+        "旺角",
+        "太子",
+        "石硤尾",
+        "九龍塘",
+        "樂富",
+        "黃大仙",
+        "鑽石山",
+        "彩虹",
+        "九龍灣",
+        "牛頭角",
+        "觀塘",
+        "藍田",
+        "油塘",
+        "調景嶺"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 5.0,
+      "headway_normal": 5.0,
+      "first_train": "06:00",
+      "last_train": "01:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "調景嶺方向",
+          "terminal": "調景嶺",
+          "reverse": false
+        },
+        {
+          "label": "黃埔方向",
+          "terminal": "黃埔",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "hk_m_southisland",
+      "name": "港鐵南港島線",
+      "short_name": "南港島線",
+      "type": "metro",
+      "color": "#CECE02",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "金鐘",
+        "海洋公園",
+        "黃竹坑",
+        "利東",
+        "海怡半島"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 5.0,
+      "headway_normal": 5.0,
+      "first_train": "06:00",
+      "last_train": "01:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "海怡半島方向",
+          "terminal": "海怡半島",
+          "reverse": false
+        },
+        {
+          "label": "金鐘方向",
+          "terminal": "金鐘",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "hk_m_tseung_kwan_o",
+      "name": "港鐵將軍澳線",
+      "short_name": "將軍澳線",
+      "type": "metro",
+      "color": "#823F91",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "北角",
+        "鰂魚涌",
+        "油塘",
+        "調景嶺",
+        "將軍澳",
+        "坑口",
+        "寶琳"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 5.0,
+      "headway_normal": 5.0,
+      "first_train": "06:00",
+      "last_train": "01:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "寶琳方向",
+          "terminal": "寶琳",
+          "reverse": false
+        },
+        {
+          "label": "北角方向",
+          "terminal": "北角",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "hk_m_tseung_kwan_o_branch",
+      "name": "港鐵將軍澳線支线",
+      "short_name": "將軍澳線支线",
+      "type": "metro",
+      "color": "#823F91",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "北角",
+        "鰂魚涌",
+        "油塘",
+        "調景嶺",
+        "將軍澳",
+        "康城"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 5.0,
+      "headway_normal": 5.0,
+      "first_train": "06:00",
+      "last_train": "01:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "康城方向",
+          "terminal": "康城",
+          "reverse": false
+        },
+        {
+          "label": "北角方向",
+          "terminal": "北角",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "hk_m_tsuen_wan",
+      "name": "港鐵荃灣線",
+      "short_name": "荃灣線",
+      "type": "metro",
+      "color": "#DF0C13",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "中環",
+        "金鐘",
+        "尖沙咀",
+        "佐敦",
+        "油麻地",
+        "旺角",
+        "太子",
+        "深水埗",
+        "長沙灣",
+        "荔枝角",
+        "美孚",
+        "荔景",
+        "葵芳",
+        "葵興",
+        "大窩口",
+        "荃灣"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 5.0,
+      "headway_normal": 5.0,
+      "first_train": "06:00",
+      "last_train": "01:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "荃灣方向",
+          "terminal": "荃灣",
+          "reverse": false
+        },
+        {
+          "label": "中環方向",
+          "terminal": "中環",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "hk_m_tuen_ma",
+      "name": "港鐵屯馬線",
+      "short_name": "屯馬線",
+      "type": "metro",
+      "color": "#923206",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "屯門",
+        "兆康",
+        "天水圍",
+        "朗屏",
+        "元朗",
+        "錦上路",
+        "荃灣西",
+        "美孚",
+        "南昌",
+        "柯士甸",
+        "尖東",
+        "紅磡",
+        "何文田",
+        "土瓜灣",
+        "宋皇台",
+        "啓德",
+        "鑽石山",
+        "顯徑",
+        "大圍",
+        "車公廟",
+        "沙田圍",
+        "第一城",
+        "石門",
+        "大水坑",
+        "恆安",
+        "馬鞍山",
+        "烏溪沙"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 5.0,
+      "headway_normal": 5.0,
+      "first_train": "06:00",
+      "last_train": "01:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "烏溪沙方向",
+          "terminal": "烏溪沙",
+          "reverse": false
+        },
+        {
+          "label": "屯門方向",
+          "terminal": "屯門",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "hk_m_tung_chung",
+      "name": "港鐵東涌線",
+      "short_name": "東涌線",
+      "type": "metro",
+      "color": "#F39633",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "香港",
+        "九龍",
+        "奧運",
+        "南昌",
+        "荔景",
+        "青衣",
+        "欣澳",
+        "東涌"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 5.0,
+      "headway_normal": 5.0,
+      "first_train": "06:00",
+      "last_train": "01:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "東涌方向",
+          "terminal": "東涌",
+          "reverse": false
+        },
+        {
+          "label": "香港方向",
+          "terminal": "香港",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "hk_airport_express",
+      "name": "港鐵機場快線",
+      "short_name": "機場快線",
+      "type": "metro",
+      "color": "#0E8A8F",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "香港",
+        "九龍",
+        "青衣",
+        "機場",
+        "博覽館"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 10.0,
+      "headway_normal": 10.0,
+      "first_train": "05:50",
+      "last_train": "00:50",
+      "ring": false,
+      "directions": [
+        {
+          "label": "博覽館方向",
+          "terminal": "博覽館",
+          "reverse": false
+        },
+        {
+          "label": "香港方向",
+          "terminal": "香港",
+          "reverse": false
+        }
+      ],
+      "system": "机场快线系统"
+    },
+    {
+      "id": "hk_lrt_505",
+      "name": "香港輕鐵505",
+      "short_name": "輕鐵505",
+      "type": "tram",
+      "color": "#C5242B",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "三聖",
+        "兆麟",
+        "安定",
+        "市中心",
+        "屯門",
+        "建安",
+        "山景（南）",
+        "山景（北）",
+        "鳴琴",
+        "石排",
+        "新圍",
+        "良景",
+        "田景",
+        "建生",
+        "青松",
+        "麒麟",
+        "兆康"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 15.0,
+      "headway_normal": 15.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": false,
+      "directions": [
+        {
+          "label": "兆康方向",
+          "terminal": "兆康",
+          "reverse": false
+        },
+        {
+          "label": "三聖方向",
+          "terminal": "三聖",
+          "reverse": false
+        }
+      ],
+      "system": "轻铁系统",
+      "direction_stops": {
+        "兆康方向": [
+          "三聖",
+          "兆麟",
+          "安定",
+          "市中心",
+          "屯門",
+          "建安",
+          "山景（南）",
+          "山景（北）",
+          "石排",
+          "新圍",
+          "良景",
+          "田景",
+          "建生",
+          "青松",
+          "麒麟",
+          "兆康"
+        ],
+        "三聖方向": [
+          "兆康",
+          "青松",
+          "建生",
+          "田景",
+          "良景",
+          "新圍",
+          "石排",
+          "鳴琴",
+          "建安",
+          "屯門",
+          "市中心",
+          "安定",
+          "兆麟",
+          "三聖"
+        ]
+      }
+    },
+    {
+      "id": "hk_lrt_507",
+      "name": "香港輕鐵507",
+      "short_name": "輕鐵507",
+      "type": "tram",
+      "color": "#009949",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "屯門碼頭",
+        "兆禧",
+        "屯門泳池",
+        "豐景園",
+        "兆麟",
+        "安定",
+        "市中心",
+        "屯門",
+        "河田",
+        "蔡意橋",
+        "大興（南）",
+        "大興（北）",
+        "新圍",
+        "良景",
+        "田景"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 15.0,
+      "headway_normal": 15.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": false,
+      "directions": [
+        {
+          "label": "田景方向",
+          "terminal": "田景",
+          "reverse": false
+        },
+        {
+          "label": "屯門碼頭方向",
+          "terminal": "屯門碼頭",
+          "reverse": false
+        }
+      ],
+      "system": "轻铁系统"
+    },
+    {
+      "id": "hk_lrt_610",
+      "name": "香港輕鐵610",
+      "short_name": "輕鐵610",
+      "type": "tram",
+      "color": "#411D1A",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "屯門碼頭",
+        "美樂",
+        "蝴蝶",
+        "輕鐵車廠",
+        "龍門",
+        "青山村",
+        "青雲",
+        "鳴琴",
+        "石排",
+        "大興（北）",
+        "大興（南）",
+        "銀圍",
+        "澤豐",
+        "屯門醫院",
+        "兆康",
+        "藍地",
+        "泥圍",
+        "鐘屋村",
+        "洪水橋",
+        "塘坊村",
+        "屏山",
+        "水邊圍",
+        "豐年路",
+        "康樂路",
+        "大棠路",
+        "元朗"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 15.0,
+      "headway_normal": 15.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": false,
+      "directions": [
+        {
+          "label": "元朗方向",
+          "terminal": "元朗",
+          "reverse": false
+        },
+        {
+          "label": "屯門碼頭方向",
+          "terminal": "屯門碼頭",
+          "reverse": false
+        }
+      ],
+      "system": "轻铁系统"
+    },
+    {
+      "id": "hk_lrt_614",
+      "name": "香港輕鐵614",
+      "short_name": "輕鐵614",
+      "type": "tram",
+      "color": "#00B8E0",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "屯門碼頭",
+        "兆禧",
+        "屯門泳池",
+        "豐景園",
+        "兆麟",
+        "安定",
+        "市中心",
+        "杯渡",
+        "何福堂",
+        "新墟",
+        "景峰",
+        "鳳地",
+        "兆康",
+        "藍地",
+        "泥圍",
+        "鐘屋村",
+        "洪水橋",
+        "塘坊村",
+        "屏山",
+        "水邊圍",
+        "豐年路",
+        "康樂路",
+        "大棠路",
+        "元朗"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 15.0,
+      "headway_normal": 15.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": false,
+      "directions": [
+        {
+          "label": "元朗方向",
+          "terminal": "元朗",
+          "reverse": false
+        },
+        {
+          "label": "屯門碼頭方向",
+          "terminal": "屯門碼頭",
+          "reverse": false
+        }
+      ],
+      "system": "轻铁系统"
+    },
+    {
+      "id": "hk_lrt_614p",
+      "name": "香港輕鐵614P",
+      "short_name": "輕鐵614P",
+      "type": "tram",
+      "color": "#E77D84",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "屯門碼頭",
+        "兆禧",
+        "屯門泳池",
+        "豐景園",
+        "兆麟",
+        "安定",
+        "市中心",
+        "杯渡",
+        "何福堂",
+        "新墟",
+        "景峰",
+        "鳳地",
+        "兆康"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 15.0,
+      "headway_normal": 15.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": false,
+      "directions": [
+        {
+          "label": "兆康方向",
+          "terminal": "兆康",
+          "reverse": false
+        },
+        {
+          "label": "屯門碼頭方向",
+          "terminal": "屯門碼頭",
+          "reverse": false
+        }
+      ],
+      "system": "轻铁系统"
+    },
+    {
+      "id": "hk_lrt_615",
+      "name": "香港輕鐵615",
+      "short_name": "輕鐵615",
+      "type": "tram",
+      "color": "#FFDA1B",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "屯門碼頭",
+        "美樂",
+        "蝴蝶",
+        "輕鐵車廠",
+        "龍門",
+        "青山村",
+        "青雲",
+        "鳴琴",
+        "石排",
+        "新圍",
+        "良景",
+        "田景",
+        "建生",
+        "青松",
+        "兆康",
+        "藍地",
+        "泥圍",
+        "鐘屋村",
+        "洪水橋",
+        "塘坊村",
+        "屏山",
+        "水邊圍",
+        "豐年路",
+        "康樂路",
+        "大棠路",
+        "元朗"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 15.0,
+      "headway_normal": 15.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": false,
+      "directions": [
+        {
+          "label": "元朗方向",
+          "terminal": "元朗",
+          "reverse": false
+        },
+        {
+          "label": "屯門碼頭方向",
+          "terminal": "屯門碼頭",
+          "reverse": false
+        }
+      ],
+      "system": "轻铁系统"
+    },
+    {
+      "id": "hk_lrt_615p",
+      "name": "香港輕鐵615P",
+      "short_name": "輕鐵615P",
+      "type": "tram",
+      "color": "#005B73",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "屯門碼頭",
+        "美樂",
+        "蝴蝶",
+        "輕鐵車廠",
+        "龍門",
+        "青山村",
+        "青雲",
+        "鳴琴",
+        "石排",
+        "新圍",
+        "良景",
+        "田景",
+        "建生",
+        "青松",
+        "麒麟",
+        "兆康"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 15.0,
+      "headway_normal": 15.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": false,
+      "directions": [
+        {
+          "label": "兆康方向",
+          "terminal": "兆康",
+          "reverse": false
+        },
+        {
+          "label": "屯門碼頭方向",
+          "terminal": "屯門碼頭",
+          "reverse": false
+        }
+      ],
+      "system": "轻铁系统"
+    },
+    {
+      "id": "hk_lrt_705",
+      "name": "香港輕鐵705",
+      "short_name": "輕鐵705",
+      "type": "tram",
+      "color": "#6CB644",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "天水圍",
+        "天慈",
+        "天湖",
+        "銀座",
+        "天榮",
+        "天悅",
+        "天秀",
+        "濕地公園",
+        "天恆",
+        "天逸",
+        "天富",
+        "頌富",
+        "天瑞",
+        "樂湖",
+        "天耀",
+        "天水圍"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 15.0,
+      "headway_normal": 15.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": true,
+      "directions": [
+        {
+          "label": "单向环行",
+          "terminal": null,
+          "reverse": false
+        }
+      ],
+      "system": "轻铁系统"
+    },
+    {
+      "id": "hk_lrt_751",
+      "name": "香港輕鐵751",
+      "short_name": "輕鐵751",
+      "type": "tram",
+      "color": "#E7792B",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "友愛",
+        "安定",
+        "市中心",
+        "屯門",
+        "河田",
+        "蔡意橋",
+        "澤豐",
+        "屯門醫院",
+        "兆康",
+        "藍地",
+        "泥圍",
+        "鐘屋村",
+        "洪水橋",
+        "坑尾村",
+        "天水圍",
+        "天慈",
+        "天湖",
+        "銀座",
+        "天榮",
+        "翠湖",
+        "頌富",
+        "天富",
+        "天逸"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 15.0,
+      "headway_normal": 15.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": false,
+      "directions": [
+        {
+          "label": "天逸方向",
+          "terminal": "天逸",
+          "reverse": false
+        },
+        {
+          "label": "友愛方向",
+          "terminal": "友愛",
+          "reverse": false
+        }
+      ],
+      "system": "轻铁系统",
+      "direction_stops": {
+        "天逸方向": [
+          "友愛",
+          "安定",
+          "市中心",
+          "屯門",
+          "河田",
+          "蔡意橋",
+          "澤豐",
+          "屯門醫院",
+          "兆康",
+          "藍地",
+          "泥圍",
+          "鐘屋村",
+          "洪水橋",
+          "坑尾村",
+          "天水圍",
+          "天慈",
+          "天湖",
+          "銀座",
+          "天榮",
+          "翠湖",
+          "頌富",
+          "天富",
+          "天逸"
+        ],
+        "友愛方向": [
+          "天逸",
+          "天富",
+          "頌富",
+          "翠湖",
+          "天榮",
+          "銀座",
+          "天湖",
+          "天慈",
+          "天水圍",
+          "坑尾村",
+          "洪水橋",
+          "鐘屋村",
+          "泥圍",
+          "藍地",
+          "兆康",
+          "屯門醫院",
+          "澤豐",
+          "蔡意橋",
+          "河田",
+          "屯門",
+          "市中心",
+          "友愛"
+        ]
+      }
+    },
+    {
+      "id": "hk_lrt_761p",
+      "name": "香港輕鐵761P",
+      "short_name": "輕鐵761P",
+      "type": "tram",
+      "color": "#602A7A",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "天逸",
+        "天富",
+        "頌富",
+        "天瑞",
+        "樂湖",
+        "天耀",
+        "坑尾村",
+        "塘坊村",
+        "屏山",
+        "水邊圍",
+        "豐年路",
+        "康樂路",
+        "大棠路",
+        "元朗"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 15.0,
+      "headway_normal": 15.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": false,
+      "directions": [
+        {
+          "label": "元朗方向",
+          "terminal": "元朗",
+          "reverse": false
+        },
+        {
+          "label": "天逸方向",
+          "terminal": "天逸",
+          "reverse": false
+        }
+      ],
+      "system": "轻铁系统"
+    }
+  ],
+  "aliases": [
+    [
+      "香港",
+      "中環"
+    ],
+    [
+      "尖沙咀",
+      "尖東"
+    ]
+  ],
+  "external_walks": {},
+  "transfers": [
+    [
+      {
+        "system": "地铁系统",
+        "station": "九龍"
+      },
+      {
+        "system": "国家铁路系统",
+        "station": "香港西九龙"
+      }
+    ],
+    [
+      {
+        "system": "地铁系统",
+        "station": "柯士甸"
+      },
+      {
+        "system": "国家铁路系统",
+        "station": "香港西九龙"
+      }
+    ],
+    [
+      {
+        "system": "机场快线系统",
+        "station": "香港"
+      },
+      {
+        "system": "地铁系统",
+        "station": "香港"
+      }
+    ],
+    [
+      {
+        "system": "机场快线系统",
+        "station": "九龍"
+      },
+      {
+        "system": "地铁系统",
+        "station": "九龍"
+      }
+    ],
+    [
+      {
+        "system": "机场快线系统",
+        "station": "青衣"
+      },
+      {
+        "system": "地铁系统",
+        "station": "青衣"
+      }
+    ],
+    [
+      {
+        "system": "轻铁系统",
+        "station": "屯門"
+      },
+      {
+        "system": "地铁系统",
+        "station": "屯門"
+      }
+    ],
+    [
+      {
+        "system": "轻铁系统",
+        "station": "兆康"
+      },
+      {
+        "system": "地铁系统",
+        "station": "兆康"
+      }
+    ],
+    [
+      {
+        "system": "轻铁系统",
+        "station": "元朗"
+      },
+      {
+        "system": "地铁系统",
+        "station": "元朗"
+      }
+    ],
+    [
+      {
+        "system": "轻铁系统",
+        "station": "天水圍"
+      },
+      {
+        "system": "地铁系统",
+        "station": "天水圍"
+      }
+    ]
+  ]
+}

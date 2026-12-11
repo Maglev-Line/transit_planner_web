@@ -486,6 +486,7 @@ class CityLibrary:
     # 同城组合：键 = 界面显示的城市名，值 = 参与合并的真实城市文件
     COMBINED_CITIES: dict[str, tuple[str, ...]] = {
         "上海-苏州": ("上海", "苏州"),
+        "杭州-绍兴": ("杭州", "绍兴"),
         "广州-佛山": ("广州", "佛山"),
         "珠江三角洲": ("广州", "深圳", "佛山", "东莞"),
     }
@@ -709,6 +710,7 @@ class CityLibrary:
         index_by_id: dict[str, int] = {}
         index_by_name: dict[str, int] = {}
         line_id_map: dict[tuple[str, str], str] = {}
+        line_system_targets: dict[tuple[str, str], set[str]] = {}
         pending_through: list[tuple[str, ThroughService]] = []
         loaded_stems: set[str] = set()
         parts: list[tuple[str, City]] = []
@@ -730,11 +732,11 @@ class CityLibrary:
                 for station in line.stations:
                     station_owners.setdefault(station, set()).add(part)
         # 共用车站由各参与城市的数据声明（任一城市声明即视为共用），可在数据工坊中编辑
-        shared_stations = {
+        shared_stations = list(dict.fromkeys(
             station
             for _, city in parts
             for station in city.combined_shared_stations
-        }
+        ))
         # 强互通系统（如广东城际、国家铁路）跨城共用：系统名不加城市前缀，车站取并集
         station_system_names = {
             system.name
@@ -746,12 +748,6 @@ class CityLibrary:
         for part, c in parts:
             for line in c.lines:
                 line.system = f"{part}::{line.system or 'default'}"
-                if line.system not in merged.systems:
-                    merged.systems.append(line.system)
-            for group in c.transfers:
-                for endpoint in group:
-                    if endpoint.system and endpoint.system not in station_system_names:
-                        endpoint.system = f"{part}::{endpoint.system}"
             isolated_names = {
                 station: f"{station}（{part}）"
                 for station, owners in station_owners.items()
@@ -762,15 +758,20 @@ class CityLibrary:
             self._qualify_stations(c, isolated_names)
             for ln in c.lines:
                 original_id = ln.id
+                original_system = (ln.system or "").removeprefix(f"{part}::")
                 idx = index_by_id.get(ln.id)
                 if idx is None and ln.name.strip():
                     idx = index_by_name.get(ln.name.strip())
                 if idx is not None:
+                    ln.system = merged.lines[idx].system
                     ln = merge_lines(merged.lines[idx], ln)
                     merged.lines[idx] = ln
                 else:
                     idx = len(merged.lines)
                     merged.lines.append(ln)
+                line_system_targets.setdefault((part, original_system), set()).add(ln.system)
+                if ln.system and ln.system not in merged.systems:
+                    merged.systems.append(ln.system)
                 index_by_id[ln.id] = idx
                 merged.line_cities[ln.id] = part
                 if ln.name.strip():
@@ -778,6 +779,15 @@ class CityLibrary:
                 line_id_map[(part, original_id)] = ln.id
             pending_through.extend((part, service) for service in c.through_services)
             merged.external_walks.update(c.external_walks)
+            for group in c.transfers:
+                for endpoint in group:
+                    if not endpoint.system or endpoint.system in station_system_names:
+                        continue
+                    targets = line_system_targets.get((part, endpoint.system), set())
+                    endpoint.system = (
+                        next(iter(targets)) if len(targets) == 1
+                        else f"{part}::{endpoint.system}"
+                    )
             for grp in c.transfers:
                 if grp not in merged.transfers:
                     merged.transfers.append(grp)

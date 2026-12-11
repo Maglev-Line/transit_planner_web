@@ -196,6 +196,21 @@
       onPickHandler = null;
     });
     dialog.querySelector("#city-picker-list").addEventListener("click", (ev) => {
+      const preset = ev.target.closest("[data-city-preset]");
+      if (preset) {
+        const name = preset.dataset.cityPreset;
+        if (multiSelect) {
+          const city = currentCatalog.find((item) => item.name === name);
+          city?.parts.forEach((part) => selectedCities.add(part));
+          renderList();
+          updateApplyLabel();
+          return;
+        }
+        const handler = onPickHandler;
+        closeDialog();
+        if (handler) handler(name);
+        return;
+      }
       const item = ev.target.closest("[data-city]");
       if (!item) return;
       const name = item.dataset.city;
@@ -228,6 +243,7 @@
   let currentQuery = "";
   let multiSelect = false;
   let selectedCities = new Set();
+  let currentCatalog = [];
 
   function updateApplyLabel() {
     if (!multiSelect) return;
@@ -245,8 +261,20 @@
       box.innerHTML = `<p class="hint">${esc(err.message || err)}</p>`;
       return;
     }
+    currentCatalog = cities;
+    if (multiSelect) {
+      cities.filter((city) => city.parts.length && selectedCities.has(city.name))
+        .forEach((city) => {
+          selectedCities.delete(city.name);
+          city.parts.forEach((part) => selectedCities.add(part));
+        });
+    }
     const kw = currentQuery.trim().toLowerCase();
-    const filtered = kw ? cities.filter((c) => c.name.toLowerCase().includes(kw)) : cities;
+    const filtered = cities.filter((city) => !city.parts.length
+      && (!kw || city.name.toLowerCase().includes(kw)));
+    const presets = cities.filter((city) => city.parts.length
+      && (!kw || city.name.toLowerCase().includes(kw)
+        || city.parts.some((part) => part.toLowerCase().includes(kw))));
     const groups = groupByRegion(filtered);
     const manualHit = !kw || MANUAL.label.includes(kw) || "手动".includes(kw) || "manual".includes(kw);
     const manualRow = allowManualEntry && manualHit
@@ -261,11 +289,23 @@
           ${group.cities.map((city) => `
             <button type="button" class="city-option${(multiSelect ? selectedCities.has(city.name) : city.name === currentCity) ? " active" : ""}" data-city="${esc(city.name)}" aria-pressed="${multiSelect ? selectedCities.has(city.name) : city.name === currentCity}">
               <span class="city-name">${esc(city.name)}</span>
-              ${city.parts.length ? `<span class="city-tag">同城组合</span>` : ""}
             </button>`).join("")}
         </div>
       </section>`).join("");
-    box.innerHTML = manualRow + (body || (kw ? '<p class="hint">没有匹配的城市</p>' : ""));
+    const presetBody = presets.length ? `
+      <section class="city-region city-presets">
+        <h4>同城组合预设</h4>
+        <div class="city-grid">
+          ${presets.map((city) => {
+            const active = multiSelect && city.parts.every((part) => selectedCities.has(part));
+            return `<button type="button" class="city-option city-preset${active ? " active" : ""}" data-city-preset="${esc(city.name)}" aria-pressed="${active}">
+              <span class="city-name">${esc(city.name)}</span>
+              <span class="city-preset-parts">${esc(city.parts.join("、"))}</span>
+            </button>`;
+          }).join("")}
+        </div>
+      </section>` : "";
+    box.innerHTML = manualRow + (body || (!presets.length && kw ? '<p class="hint">没有匹配的城市</p>' : "")) + presetBody;
   }
 
   async function open({

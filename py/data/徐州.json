@@ -1,0 +1,315 @@
+{
+  "city": "徐州",
+  "region": "华东",
+  "version": "1.0",
+  "systems": [
+    "徐州地铁系统"
+  ],
+  "lines": [
+    {
+      "id": "xz_m1",
+      "name": "徐州地铁1号线",
+      "short_name": "1号线",
+      "type": "metro",
+      "color": "#9E3840",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "路窝",
+        "杏山子",
+        "韩山",
+        "工农路",
+        "人民广场",
+        "苏堤路",
+        "徐医附院",
+        "彭城广场",
+        "民主北路",
+        "徐州火车站",
+        "子房山",
+        "铜山路",
+        "黄山垅",
+        "庆丰路",
+        "医科大学",
+        "乔家湖",
+        "金龙湖",
+        "徐州东站"
+      ],
+      "travel_minutes": [
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0
+      ],
+      "headway_rush": 4.0,
+      "headway_normal": 9.0,
+      "first_train": "06:00",
+      "last_train": "23:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "徐州东站方向",
+          "terminal": "徐州东站",
+          "reverse": false
+        },
+        {
+          "label": "路窝方向",
+          "terminal": "路窝",
+          "reverse": false
+        }
+      ],
+      "system": "徐州地铁系统"
+    },
+    {
+      "id": "xz_m2",
+      "name": "徐州地铁2号线",
+      "short_name": "2号线",
+      "type": "metro",
+      "color": "#F58220",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "客运北站",
+        "李沃",
+        "九里山",
+        "奔腾大道",
+        "九龙湖",
+        "庆云桥",
+        "彭城广场",
+        "户部山",
+        "师大云龙校区",
+        "中心医院",
+        "淮塔",
+        "科技城",
+        "七里沟",
+        "百果园",
+        "拖龙山",
+        "大龙湖",
+        "市行政中心",
+        "汉源大道",
+        "新元大道",
+        "新城区东"
+      ],
+      "travel_minutes": [
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0
+      ],
+      "headway_rush": 4.0,
+      "headway_normal": 9.0,
+      "first_train": "06:00",
+      "last_train": "23:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "新城区东方向",
+          "terminal": "新城区东",
+          "reverse": false
+        },
+        {
+          "label": "客运北站方向",
+          "terminal": "客运北站",
+          "reverse": false
+        }
+      ],
+      "system": "徐州地铁系统"
+    },
+    {
+      "id": "xz_m3",
+      "name": "徐州地铁3号线",
+      "short_name": "3号线",
+      "type": "metro",
+      "color": "#0095D9",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "振兴大道",
+        "蟠桃",
+        "经贸学校",
+        "金山桥",
+        "杨圧",
+        "下淀",
+        "白云山",
+        "徐州火车站",
+        "天桥",
+        "和平大桥",
+        "淮塔",
+        "矿大文昌校区",
+        "南三环路",
+        "翟山",
+        "师范大学",
+        "玉泉河",
+        "无名山公园",
+        "浦江路",
+        "焦山",
+        "钱江路",
+        "高新区南",
+        "银山"
+      ],
+      "travel_minutes": [
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0
+      ],
+      "headway_rush": 4.0,
+      "headway_normal": 9.0,
+      "first_train": "06:00",
+      "last_train": "23:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "银山方向",
+          "terminal": "银山",
+          "reverse": false
+        },
+        {
+          "label": "振兴大道方向",
+          "terminal": "振兴大道",
+          "reverse": false
+        }
+      ],
+      "system": "徐州地铁系统"
+    },
+    {
+      "id": "xz_m6",
+      "name": "徐州地铁6号线",
+      "short_name": "6号线",
+      "type": "metro",
+      "color": "#5D3B7A",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "铜山中医院",
+        "玉泉河",
+        "高家营",
+        "驿城",
+        "检测园",
+        "塘坊",
+        "市中医院",
+        "迎宾大道",
+        "丽水路",
+        "市行政中心",
+        "一中南",
+        "奥体中心",
+        "博览中心",
+        "赵武",
+        "大湖",
+        "徐州东站"
+      ],
+      "travel_minutes": [
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0
+      ],
+      "headway_rush": 4.0,
+      "headway_normal": 9.0,
+      "first_train": "06:00",
+      "last_train": "23:00",
+      "ring": false,
+      "directions": [
+        {
+          "label": "徐州东站方向",
+          "terminal": "徐州东站",
+          "reverse": false
+        },
+        {
+          "label": "铜山中医院方向",
+          "terminal": "铜山中医院",
+          "reverse": false
+        }
+      ],
+      "system": "徐州地铁系统"
+    }
+  ],
+  "external_walks": {},
+  "transfers": [
+    [
+      {
+        "station": "徐州火车站",
+        "system": "徐州地铁系统"
+      },
+      {
+        "station": "徐州",
+        "system": "国家铁路系统"
+      }
+    ],
+    [
+      {
+        "station": "徐州东站",
+        "system": "徐州地铁系统"
+      },
+      {
+        "station": "徐州东",
+        "system": "国家铁路系统"
+      }
+    ]
+  ],
+  "aliases": [],
+  "station_systems": {
+    "国家铁路系统": {
+      "type": "national_rail",
+      "stations": [
+        "徐州",
+        "徐州东"
+      ]
+    }
+  }
+}

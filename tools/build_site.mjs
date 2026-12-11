@@ -15,6 +15,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DIST = join(ROOT, "dist");
 
 const FILES = [
+  "404.html",
   "index.html",
   "instructions.md",
   "plan.html",

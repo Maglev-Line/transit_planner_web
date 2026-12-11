@@ -952,6 +952,7 @@
       const indexById = new Map();
       const indexByName = new Map();
       const lineIdMap = new Map();
+      const lineSystemTargets = new Map();
       const pendingThrough = [];
       const loadedStems = new Set();
       const parts = [];
@@ -963,6 +964,20 @@
         if (doc === null || doc === undefined) continue;
         parts.push([part, City.fromDict(typeof doc === "string" ? JSON.parse(doc) : doc)]);
       }
+
+      const lineDefinitionsById = new Map();
+      for (const [part, city] of parts) {
+        for (const line of city.lines) {
+          if (!lineDefinitionsById.has(line.id)) lineDefinitionsById.set(line.id, new Map());
+          lineDefinitionsById.get(line.id).set(part, JSON.stringify(line.toDict()));
+        }
+      }
+      const sharedLineIds = new Set(
+        [...lineDefinitionsById.entries()]
+          .filter(([, definitions]) => definitions.size > 1
+            && new Set(definitions.values()).size === 1)
+          .map(([lineId]) => lineId),
+      );
 
       const stationOwners = new Map();
       for (const [part, city] of parts) {
@@ -987,14 +1002,6 @@
       for (const [part, c] of parts) {
         for (const line of c.lines) {
           line.system = `${part}::${line.system || "default"}`;
-          if (!merged.systems.includes(line.system)) merged.systems.push(line.system);
-        }
-        for (const group of c.transfers) {
-          for (const endpoint of group) {
-            if (endpoint.system && !stationSystemNames.has(endpoint.system)) {
-              endpoint.system = `${part}::${endpoint.system}`;
-            }
-          }
         }
         const isolatedNames = {};
         for (const [station, owners] of stationOwners) {
@@ -1009,18 +1016,26 @@
         CityLibrary._qualifyStations(c, isolatedNames);
         for (let ln of c.lines) {
           const originalId = ln.id;
-          if (!mergeDuplicateLines) ln.id = `${part}::${originalId}`;
+          const originalSystem = ln.system.slice(`${part}::`.length);
+          if (!mergeDuplicateLines && !sharedLineIds.has(originalId)) {
+            ln.id = `${part}::${originalId}`;
+          }
           let idx = indexById.get(ln.id);
           if (mergeDuplicateLines && idx === undefined && trimStr(ln.name)) {
             idx = indexByName.get(trimStr(ln.name));
           }
           if (idx !== undefined) {
+            ln.system = merged.lines[idx].system;
             ln = mergeLines(merged.lines[idx], ln);
             merged.lines[idx] = ln;
           } else {
             idx = merged.lines.length;
             merged.lines.push(ln);
           }
+          const targetKey = `${part}\u0000${originalSystem}`;
+          if (!lineSystemTargets.has(targetKey)) lineSystemTargets.set(targetKey, new Set());
+          lineSystemTargets.get(targetKey).add(ln.system);
+          if (ln.system && !merged.systems.includes(ln.system)) merged.systems.push(ln.system);
           indexById.set(ln.id, idx);
           merged.line_cities[ln.id] = part;
           if (trimStr(ln.name)) indexByName.set(trimStr(ln.name), idx);
@@ -1031,6 +1046,15 @@
           pendingThrough.push([part, service]);
         }
         Object.assign(merged.external_walks, c.external_walks);
+        for (const group of c.transfers) {
+          for (const endpoint of group) {
+            if (!endpoint.system || stationSystemNames.has(endpoint.system)) continue;
+            const targets = lineSystemTargets.get(`${part}\u0000${endpoint.system}`);
+            endpoint.system = targets && targets.size === 1
+              ? [...targets][0]
+              : `${part}::${endpoint.system}`;
+          }
+        }
         for (const grp of c.transfers) {
           if (!merged.transfers.some((item) => sameEndpointGroup(item, grp))) merged.transfers.push(grp);
         }
@@ -1106,6 +1130,7 @@
   /** 同城组合：键 = 界面显示的城市名，值 = 参与合并的真实城市文件 */
   CityLibrary.COMBINED_CITIES = {
     "上海-苏州": ["上海", "苏州"],
+    "杭州-绍兴": ["杭州", "绍兴"],
     "广州-佛山": ["广州", "佛山"],
     "珠江三角洲": ["广州", "深圳", "佛山", "东莞"],
   };

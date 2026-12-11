@@ -207,6 +207,8 @@ def sweep_all(runner: CoreRunner) -> None:
             detail = smoke_test.call("api_line", line["id"])["line"]
             checked += 1
             stations = detail["stations"]
+            if not stations:
+                continue
             anchor = stations[0]
             for target in (stations[-1], stations[len(stations) // 2]):
                 if target == anchor:

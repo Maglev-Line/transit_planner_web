@@ -1,0 +1,245 @@
+{
+  "city": "绍兴",
+  "region": "华东",
+  "version": "1.0",
+  "systems": [
+    "地铁系统",
+    "城际系统"
+  ],
+  "station_systems": {
+    "国家铁路系统": {
+      "type": "national_rail",
+      "stations": [
+        "绍兴",
+        "绍兴北"
+      ]
+    }
+  },
+  "combined_shared_stations": [
+    "姑娘桥",
+    "宁波",
+    "余姚",
+    "上虞",
+    "迪荡",
+    "绍兴",
+    "柯桥",
+    "钱清",
+    "杭州南"
+  ],
+  "lines": [
+    {
+      "id": "sx_m1",
+      "name": "绍兴地铁1号线",
+      "short_name": "1号线",
+      "type": "metro",
+      "color": "#C42D3C",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "芳泉",
+        "栖湖",
+        "南池",
+        "劳家葑",
+        "凤凰山",
+        "城南大道",
+        "鲁迅故里",
+        "城市广场",
+        "火车站",
+        "大滩",
+        "凤林",
+        "梅山广场",
+        "奥体中心",
+        "黄酒小镇",
+        "镜水路",
+        "瓜渚湖",
+        "明珠广场",
+        "中国轻纺城",
+        "越州大道",
+        "鉴水路",
+        "临杭大道",
+        "西沙路",
+        "钱清",
+        "前梅",
+        "杨汛桥",
+        "衙前",
+        "姑娘桥"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 4.0,
+      "headway_normal": 8.0,
+      "first_train": "06:00",
+      "last_train": "22:30",
+      "ring": false,
+      "directions": [
+        {
+          "label": "姑娘桥方向",
+          "terminal": "姑娘桥",
+          "reverse": false
+        },
+        {
+          "label": "芳泉方向",
+          "terminal": "芳泉",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "sx_m1_branch",
+      "name": "绍兴地铁1号线支线",
+      "short_name": "1号线支线",
+      "type": "metro",
+      "color": "#C42D3C",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "黄酒小镇",
+        "绍兴一中",
+        "湖西",
+        "大庆寺",
+        "绍兴北站",
+        "会展中心"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 4.0,
+      "headway_normal": 8.0,
+      "first_train": "06:00",
+      "last_train": "22:30",
+      "ring": false,
+      "directions": [
+        {
+          "label": "会展中心方向",
+          "terminal": "会展中心",
+          "reverse": false
+        },
+        {
+          "label": "黄酒小镇方向",
+          "terminal": "黄酒小镇",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "sx_m2",
+      "name": "绍兴地铁2号线",
+      "short_name": "2号线",
+      "type": "metro",
+      "color": "#3C77B5",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "人民医院总院",
+        "梅山广场",
+        "后墅路",
+        "袍谷",
+        "袍中路",
+        "洋泾湖",
+        "恂南",
+        "豆姜",
+        "檀渎"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 4.0,
+      "headway_normal": 8.0,
+      "first_train": "06:00",
+      "last_train": "22:30",
+      "ring": false,
+      "directions": [
+        {
+          "label": "檀渎方向",
+          "terminal": "檀渎",
+          "reverse": false
+        },
+        {
+          "label": "人民医院总院方向",
+          "terminal": "人民医院总院",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "hs_intercity",
+      "name": "绍兴轨道交通城际线",
+      "short_name": "绍兴轨道交通城际线",
+      "type": "suburban",
+      "color": "#000000",
+      "color2": "#FFFFFF",
+      "operator": "",
+      "stations": [
+        "宁波",
+        "余姚",
+        "上虞",
+        "迪荡",
+        "绍兴",
+        "柯桥",
+        "钱清",
+        "杭州南"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 0.0,
+      "headway_normal": 0.0,
+      "first_train": "",
+      "last_train": "",
+      "ring": false,
+      "directions": [
+        {
+          "label": "杭州南方向",
+          "terminal": "杭州南",
+          "reverse": false
+        },
+        {
+          "label": "宁波方向",
+          "terminal": "宁波",
+          "reverse": false
+        }
+      ],
+      "system": "城际系统"
+    }
+  ],
+  "external_walks": {},
+  "transfers": [
+    [
+      {
+        "station": "火车站",
+        "system": "地铁系统"
+      },
+      {
+        "station": "绍兴",
+        "system": "国家铁路系统"
+      }
+    ],
+    [
+      {
+        "station": "绍兴北站",
+        "system": "地铁系统"
+      },
+      {
+        "station": "绍兴北",
+        "system": "国家铁路系统"
+      }
+    ],
+    [
+      {
+        "station": "火车站",
+        "system": "地铁系统"
+      },
+      {
+        "station": "绍兴",
+        "system": "城际系统"
+      }
+    ]
+  ],
+  "aliases": []
+}

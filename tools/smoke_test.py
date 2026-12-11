@@ -72,6 +72,11 @@ def main() -> int:
     print(f"[√] 城市：{'、'.join(cities)}")
     print(f"[√] 同城组合：{'、'.join(info['combinedCities'])}")
     assert info.get("cityFiles", {}).get("广州") == "广州-佛山", "共用文件城市应映射到 广州-佛山.json"
+    assert info.get("cityFiles", {}).get("嘉兴") == "嘉兴", "嘉兴应映射到独立数据文件"
+    assert info.get("cityFiles", {}).get("南昌") == "南昌", "南昌应映射到独立数据文件"
+    assert info.get("cityFiles", {}).get("厦门") == "厦门", "厦门应映射到独立数据文件"
+    assert info.get("cityFiles", {}).get("绍兴") == "绍兴", "绍兴应映射到独立数据文件"
+    assert "杭州-绍兴" in info["combinedCities"], "应注册杭州-绍兴同城组合"
     print("[√] 城市文件映射：广州 / 佛山 → 广州-佛山.json")
 
     # 数据工坊：读取原始 JSON → 内核校验 → 故意制造错误
@@ -79,6 +84,8 @@ def main() -> int:
     assert raw["fileName"] == "上海.json" and raw["city"]["city"] == "上海"
     checked = call("api_validate_city", json.dumps(raw["city"], ensure_ascii=False))
     assert checked["valid"] and checked["stats"]["lines"] == len(raw["city"]["lines"])
+    rapid_bus = next(line for line in raw["city"]["lines"] if line["id"] == "sh_bus_71")
+    assert rapid_bus["color"] == "#54C0FF", "上海中运量71路应使用统一快速公交标志色"
     print(f"[√] 数据工坊：读取上海 JSON 并通过校验（{checked['stats']['lines']} 条线路、"
           f"{checked['stats']['stations']} 站、{len(checked['warnings'])} 条提醒）")
     shanghai_systems = {line["system"] for line in raw["city"]["lines"]}
@@ -199,7 +206,16 @@ def main() -> int:
     check_combined_city()
     check_wuhu()
     check_nantong()
+    check_wuxi()
+    check_wenzhou()
+    check_hangzhou()
+    check_nanchang()
+    check_xiamen()
+    check_hongkong()
+    check_jiaxing()
+    check_shaoxing()
     check_luoyang()
+    check_xuzhou()
     check_changzhou()
     check_guiyang()
     check_tianjin()
@@ -691,6 +707,1629 @@ def check_nantong() -> None:
     print("[√] 南通：2 条轨道交通线路、43 站，和平桥 / 文峰同站换乘，3 站可转乘国家铁路")
 
 
+def check_wuxi() -> None:
+    """无锡地铁1/S1、2、3、4号线：验证站序、统一班距、区间及换乘。"""
+    doc = call("api_city_json", "无锡")["city"]
+    check = call("api_validate_city", json.dumps(doc, ensure_ascii=False))
+    assert check["valid"], f"无锡线路数据应通过校验：{check['errors']}"
+    assert doc["systems"] == ["无锡地铁系统"], "无锡应登记一个地铁系统"
+    city = call("api_load_city", "无锡")
+    assert city["city"]["lineCount"] == 4, "无锡应有四条地铁线路"
+    lines = {line["id"]: line for line in city["lines"]}
+    line = lines["wx_m1"]
+    line2 = lines["wx_m2"]
+    line3 = lines["wx_m3"]
+    line4 = lines["wx_m4"]
+    assert line["type"] == "metro" and line["color"] == "#DA0A17" and line["stationCount"] == 36
+    assert line["firstTrain"] == "06:00" and line["lastTrain"] == "22:30"
+    assert line2["type"] == "metro" and line2["color"] == "#01A63C" and line2["stationCount"] == 21
+    assert line2["headwayText"] == "高峰4分钟一班 / 平峰8分钟一班"
+    assert line2["firstTrain"] == "06:00" and line2["lastTrain"] == "22:30"
+    assert line3["type"] == "metro" and line3["color"] == "#11B2CB" and line3["stationCount"] == 21
+    assert line3["firstTrain"] == "06:00" and line3["lastTrain"] == "22:30"
+    assert line4["type"] == "metro" and line4["color"] == "#B14CC1" and line4["stationCount"] == 18
+    assert line4["firstTrain"] == "06:00" and line4["lastTrain"] == "22:30"
+    assert all(
+        line["headwayText"] == "高峰4分钟一班 / 平峰8分钟一班"
+        for line in (line, line2, line3, line4)
+    ), "无锡四条地铁线路班距应统一为高峰4分钟、平峰8分钟"
+    stations = doc["lines"][0]["stations"]
+    assert stations[0] == "南方泉" and stations[-1] == "江阴外滩"
+    assert stations[26] == "堰桥", "堰桥应为分段区间时长的分界站"
+    assert doc["lines"][0]["travel_minutes"][:26] == [3.0] * 26
+    assert doc["lines"][0]["travel_minutes"][26:] == [6.0] * 9
+    result = call("api_evaluate", json.dumps({
+        "city": "无锡",
+        "steps": [{
+            "line_id": "wx_m1", "direction_label": "江阴外滩方向",
+            "from_station": "堰桥", "to_station": "江阴外滩", "manual": False,
+        }],
+    }, ensure_ascii=False))
+    assert result["failedStep"] is None and result["segments"][0]["run"] == 54, \
+        "堰桥至江阴外滩应按9段、每段6分钟计算"
+    assert doc["lines"][1]["stations"] == [
+        "梅园开原寺", "荣巷", "小桃源", "河埒口", "大王基", "梁溪大桥", "五爱广场",
+        "三阳广场", "东林广场", "上马墩", "靖海", "广益", "柏庄", "东亭", "庄桥",
+        "云林", "九里河公园", "查桥", "映月湖公园", "迎宾广场", "无锡东站",
+    ], "无锡地铁2号线站序应与提供的清单一致"
+    assert doc["lines"][1]["travel_minutes"] == [3.0] * 20
+    assert doc["lines"][2]["stations"] == [
+        "苏庙", "钱桥", "龙山梢", "石门路", "盛岸", "吴桥", "北栅口", "无锡火车站",
+        "广瑞", "靖海", "东风", "叙丰", "太湖花园", "新光路", "旺庄路", "黄山路",
+        "高浪东路", "周泾巷", "无锡新区站", "长江南路", "硕放机场",
+    ], "无锡地铁3号线站序应与提供的清单一致"
+    assert doc["lines"][2]["color"] == "#11B2CB"
+    assert doc["lines"][2]["travel_minutes"] == [3.0] * 20
+    assert doc["lines"][3]["stations"] == [
+        "刘潭", "广石路", "黄巷", "盛岸", "惠山古镇", "青山湾荣院", "河埒口",
+        "西园弄", "体育中心", "夏家边", "蠡湖大桥", "大剧院", "五湖大道", "周新苑",
+        "市民中心", "吴都路", "丰润道", "博览中心",
+    ], "无锡地铁4号线站序应与提供的清单一致"
+    assert doc["lines"][3]["travel_minutes"] == [3.0] * 17
+    interchange_hints = {
+        hint["id"]: hint
+        for hint in call("api_transfer_hints", "三阳广场", "wx_m1")["hints"]
+    }
+    assert "wx_m2" in interchange_hints and not interchange_hints["wx_m2"]["transfer"], \
+        "三阳广场应支持1/S1号线与2号线同站换乘"
+    interchange_hints = {
+        hint["id"]: hint
+        for hint in call("api_transfer_hints", "靖海", "wx_m2")["hints"]
+    }
+    assert "wx_m3" in interchange_hints and not interchange_hints["wx_m3"]["transfer"], \
+        "靖海应支持2、3号线同站换乘"
+    for station, source_line in (
+        ("刘潭", "wx_m1"),
+        ("盛岸", "wx_m3"),
+        ("河埒口", "wx_m2"),
+        ("市民中心", "wx_m1"),
+    ):
+        interchange_hints = {
+            hint["id"]: hint
+            for hint in call("api_transfer_hints", station, source_line)["hints"]
+        }
+        assert "wx_m4" in interchange_hints and not interchange_hints["wx_m4"]["transfer"], \
+            f"{station} 应支持无锡地铁4号线同站换乘"
+    for station, rail_station in (
+        ("无锡火车站", "无锡"),
+        ("江阴高铁站", "江阴"),
+        ("无锡东站", "无锡东"),
+        ("无锡新区站", "无锡新区"),
+    ):
+        systems = {
+            item["system"]: item
+            for item in call("api_transfer_hints", station, "")["stationSystems"]
+        }
+        assert systems["国家铁路系统"]["station"] == rail_station, \
+            f"{station} 应提示转乘国家铁路 {rail_station}"
+    print("[√] 无锡：1/S1、2、3、4号线共96站，班距统一为高峰4/平峰8分钟，4站可转乘国家铁路")
+
+
+def check_wenzhou() -> None:
+    """温州S1、S2线和快速公交B1、B3、B5、B6、B8：验证方向停站与跨系统换乘。"""
+    doc = call("api_city_json", "温州")["city"]
+    check = call("api_validate_city", json.dumps(doc, ensure_ascii=False))
+    assert check["valid"], f"温州线路数据应通过校验：{check['errors']}"
+    assert doc["systems"] == ["市域铁系统", "快速公交系统"], "温州应登记市域铁与快速公交系统"
+    city = call("api_load_city", "温州")
+    assert city["city"]["lineCount"] == 7, "温州应有S1、S2线和B1、B3、B5、B6、B8路"
+    lines = {line["id"]: line for line in city["lines"]}
+    line = lines["wz_s1"]
+    line2 = lines["wz_s2"]
+    bus = lines["wz_bus_b1"]
+    bus3 = lines["wz_bus_b3"]
+    bus5 = lines["wz_bus_b5"]
+    bus6 = lines["wz_bus_b6"]
+    bus8 = lines["wz_bus_b8"]
+    assert line["id"] == "wz_s1" and line["type"] == "suburban"
+    assert line["color"] == "#025CA7" and line["stationCount"] == 18
+    assert line["headwayText"] == "高峰5分钟一班 / 平峰8分钟一班"
+    assert line["firstTrain"] == "06:30" and line["lastTrain"] == "21:30"
+    assert doc["lines"][0]["stations"] == [
+        "双瓯大道", "瓯华", "瓯江口", "灵昆", "机场", "永中", "奥体中心", "瑶溪",
+        "科技城", "龙腾路", "三垟湿地", "惠民路", "龙霞路", "德政", "新桥", "动车南站",
+        "潘桥", "桐岭",
+    ], "温州S1线站序应与提供的清单一致"
+    assert doc["lines"][0]["travel_minutes"] == [3.0] * 17
+    assert line2["type"] == "suburban" and line2["color"] == "#D0101E"
+    assert line2["stationCount"] == 20
+    assert line2["headwayText"] == "高峰5分钟一班 / 平峰8分钟一班"
+    assert line2["firstTrain"] == "06:30" and line2["lastTrain"] == "21:30"
+    assert doc["lines"][1]["stations"] == [
+        "清东路", "旭阳路", "万岙", "盐盆", "新望", "翁垟", "柳市东", "灵昆", "机场",
+        "永兴", "沙城", "天河", "海城", "鲍田", "大典下", "汀田", "莘塍", "上望",
+        "上东路", "东山",
+    ], "温州S2线站序应与提供的清单一致"
+    assert doc["lines"][1]["travel_minutes"] == [3.0] * 19
+    assert bus3["type"] == "bus" and bus3["color"] == "#54C0FF"
+    assert bus3["firstTrain"] == "06:00" and bus3["lastTrain"] == "19:30"
+    assert bus3["stationCount"] == 36
+    bus3_detail = call("api_line", "wz_bus_b3")["line"]
+    assert bus3_detail["directionSplit"] is True, "温州B3路应识别为上下行停靠站不一致"
+    bus3_split = {row["label"]: row for row in bus3_detail["directionStops"]}
+    outbound = [
+        "温州北站公交枢纽", "金色嘉园", "千石村", "三江港头", "江宁锦苑", "中心大道口",
+        "三江大道口", "江东大道口", "三江立体城购物中心", "三江立体城", "中心大道长岙路",
+        "瓯越大桥北入口", "江滨西路口", "灰桥", "文景花苑", "蒲鞋市农贸市场",
+        "市体育中心西", "桥儿头", "南浦桥", "南浦大厦", "南浦小学南校区", "王子花苑",
+        "瓯江大厦", "月落垟", "东垟", "梧田河庄", "瓯越大道瓯海大道", "温州中学",
+        "瓯越大道南湖路（横港头）", "三垟湿地西", "上蔡东", "附一医南白象院区东",
+        "附一医南白象院区公交客运枢纽",
+    ]
+    inbound = [
+        "附一医南白象院区公交客运枢纽", "附一医南白象院区东", "上蔡北", "三垟湿地西",
+        "瓯越大道南湖路（横港头）", "温州中学", "梧田河庄", "东垟", "月落垟",
+        "汽车南站西", "南浦小学南校区", "南浦大厦", "南浦桥", "桥儿头", "市体育中心西",
+        "蒲鞋市农贸市场", "文景花苑", "灰桥", "车站大道北口", "中心大道长岙路",
+        "三江立体城", "三江立体城购物中心", "江东大道口", "三江大道口", "中心大道口",
+        "江宁锦苑", "三江港头", "千石村", "金色嘉园", "温州北站公交枢纽",
+    ]
+    outbound_stops = bus3_split["附一医南白象院区公交客运枢纽方向"]["stops"]
+    inbound_stops = bus3_split["温州北站公交枢纽方向"]["stops"]
+    assert [stop["station"] for stop in outbound_stops] == outbound
+    assert [stop["station"] for stop in inbound_stops] == inbound
+    assert all(stop["minutes"] > 0 for stop in outbound_stops[:-1])
+    assert all(stop["minutes"] > 0 for stop in inbound_stops[:-1])
+    assert outbound_stops[-1]["minutes"] == inbound_stops[-1]["minutes"] == 0
+    assert set(bus3_split["附一医南白象院区公交客运枢纽方向"]["skipped"]) == {
+        "汽车南站西", "车站大道北口", "上蔡北",
+    }
+    assert set(bus3_split["温州北站公交枢纽方向"]["skipped"]) == {
+        "瓯越大桥北入口", "江滨西路口", "王子花苑", "瓯江大厦",
+        "瓯越大道瓯海大道", "上蔡东",
+    }
+    blocked_b3 = call("api_evaluate", json.dumps({
+        "city": "温州",
+        "steps": [{
+            "line_id": "wz_bus_b3", "direction_label": "温州北站公交枢纽方向",
+            "from_station": "上蔡东", "to_station": "温州北站公交枢纽", "manual": False,
+        }],
+    }, ensure_ascii=False))
+    assert blocked_b3["failedStep"] == 0 and "不停靠" in (blocked_b3.get("error") or ""), \
+        "温州B3路北站方向不应停靠上蔡东"
+    assert bus5["type"] == "bus" and bus5["color"] == "#54C0FF"
+    assert bus5["firstTrain"] == "06:00" and bus5["lastTrain"] == "21:00"
+    assert bus5["stationCount"] == 48
+    bus5_detail = call("api_line", "wz_bus_b5")["line"]
+    assert bus5_detail["directionSplit"] is True, "温州B5路应识别为上下行停靠站不一致"
+    bus5_split = {row["label"]: row for row in bus5_detail["directionStops"]}
+    outbound_b5 = [
+        "火车南站公交枢纽", "鑫汇家园", "娄桥街道办事处",
+        "景屿路南（瓯海眼镜小镇品牌街东）", "商汇路", "下洋桥", "瓯海区行政中心东",
+        "半塘街北", "六虹锦苑", "温州科技职业学院", "六虹桥路永庆街", "市中医院六虹桥院区",
+        "金会昌家园南", "划龙桥路过境路", "划龙桥路吴桥路", "东屿路", "南塘大桥",
+        "南浦六区", "南浦二区", "龙野花园", "交行广场东", "市图书馆", "温州大剧院西",
+        "府东路", "新城站", "温州广播电视中心", "汤家桥", "市交运集团", "上江",
+        "汇金锦园", "屿田", "造船厂", "天鹅湖住宅区北", "状元", "前岩", "白楼下东",
+        "南洋桥", "附二医龙湾院区北", "科技城双创新天地", "附二医康复中心", "龙湾一小北",
+        "海棠湾东", "龙海景苑西", "万康锦园东", "万达广场东", "S1奥体中心",
+        "S1奥体中心首末站",
+    ]
+    inbound_b5 = [
+        "S1奥体中心首末站", "S1奥体中心", "万达广场东", "万康锦园东", "龙海景苑西",
+        "海棠湾东", "龙湾一小北", "附二医康复中心", "科技城双创新天地", "附二医龙湾院区北",
+        "南洋桥", "白楼下东", "前岩", "状元", "天鹅湖住宅区北", "造船厂", "屿田",
+        "汇金锦园", "上江", "市交运集团", "汤家桥", "温州广播电视中心", "新城站", "府东路",
+        "市图书馆", "交行广场东", "龙野花园", "南浦二区", "南浦六区", "南塘大桥",
+        "划龙桥路吴桥路", "六虹桥路过境路", "金会昌家园南", "市中医院六虹桥院区",
+        "六虹桥路永庆街", "温州科技职业学院", "六虹锦苑", "半塘街北", "瓯海区行政中心东",
+        "下洋桥", "商汇路", "景屿路南（瓯海眼镜小镇品牌街东）", "娄桥街道办事处",
+        "鑫汇家园", "火车南站公交枢纽",
+    ]
+    outbound_b5_stops = bus5_split["S1奥体中心首末站方向"]["stops"]
+    inbound_b5_stops = bus5_split["火车南站公交枢纽方向"]["stops"]
+    assert [stop["station"] for stop in outbound_b5_stops] == outbound_b5
+    assert [stop["station"] for stop in inbound_b5_stops] == inbound_b5
+    assert set(bus5_split["S1奥体中心首末站方向"]["skipped"]) == {"六虹桥路过境路"}
+    assert set(bus5_split["火车南站公交枢纽方向"]["skipped"]) == {
+        "温州大剧院西", "划龙桥路过境路", "东屿路",
+    }
+    blocked_b5 = call("api_evaluate", json.dumps({
+        "city": "温州",
+        "steps": [{
+            "line_id": "wz_bus_b5", "direction_label": "火车南站公交枢纽方向",
+            "from_station": "东屿路", "to_station": "火车南站公交枢纽", "manual": False,
+        }],
+    }, ensure_ascii=False))
+    assert blocked_b5["failedStep"] == 0 and "不停靠" in (blocked_b5.get("error") or ""), \
+        "温州B5路火车南站方向不应停靠东屿路"
+    assert bus6["type"] == "bus" and bus6["color"] == "#54C0FF"
+    assert bus6["firstTrain"] == "06:00" and bus6["lastTrain"] == "21:30"
+    assert bus6["stationCount"] == 51
+    bus6_detail = call("api_line", "wz_bus_b6")["line"]
+    assert bus6_detail["directionSplit"] is True, "温州B6路应识别为上下行停靠站不一致"
+    bus6_split = {row["label"]: row for row in bus6_detail["directionStops"]}
+    outbound_b6 = [
+        "火车南站公交枢纽", "火车南站广场", "鑫汇家园",
+        "秀浦路南（瓯海眼镜小镇品牌街西）", "秀浦路北", "玕南锦园", "瓯海公安分局",
+        "瓯海法院", "半塘街北", "国鼎路南", "六虹锦苑", "温州科技职业学院",
+        "温州科技职业学院东", "雪山隧道南", "下桥北", "集新未来社区东", "广化桥",
+        "半腰桥", "奥林匹克广场（好牙医口腔）", "西站（美美生活广场）", "妙果寺",
+        "温州大厦", "大南门", "中山公园", "黎明西路", "文景花苑",
+        "双井头（鹿城区教育局）", "学院大厦", "桃源居", "上陡门十组团", "人才大厦",
+        "市青少年活动中心南（迪安美生体检中心）", "下陡门", "鲍州", "假日花园",
+        "杨府山下涂", "市民中心南", "樟里", "瑞都锦园", "滨江首府", "万象天地",
+        "高品街沙洲路", "老涂居民中心", "七彩路高品街", "七彩路智联街", "七都龙形公园",
+    ]
+    inbound_b6 = [
+        "七都龙形公园", "七彩路智源街", "七彩路智联街", "高品街七彩路", "老涂居民中心",
+        "沙洲路高品街", "万象天地", "滨江首府", "瑞都锦园", "七都子衿公园", "樟里",
+        "市民中心南", "杨府山下涂", "假日花园", "鲍州", "下陡门",
+        "市青少年活动中心南（迪安美生体检中心）", "人才大厦", "上陡门六组团", "桃源居",
+        "学院大厦", "文景花苑", "黎明西路", "中山公园", "大南门", "温州大厦", "妙果寺",
+        "西站（美美生活广场）", "奥林匹克广场（好牙医口腔）", "半腰桥", "集新未来社区东",
+        "下桥北", "雪山隧道南", "温州科技职业学院东", "温州科技职业学院", "六虹锦苑",
+        "半塘街北", "瓯海法院", "瓯海公安分局", "玕南锦园", "秀浦路北",
+        "秀浦路南（瓯海眼镜小镇品牌街西）", "鑫汇家园", "火车南站公交枢纽",
+    ]
+    assert [stop["station"] for stop in bus6_split["七都龙形公园方向"]["stops"]] == outbound_b6
+    assert [stop["station"] for stop in bus6_split["火车南站公交枢纽方向"]["stops"]] == inbound_b6
+    assert set(bus6_split["七都龙形公园方向"]["skipped"]) == {
+        "七彩路智源街", "高品街七彩路", "沙洲路高品街", "七都子衿公园", "上陡门六组团",
+    }
+    assert set(bus6_split["火车南站公交枢纽方向"]["skipped"]) == {
+        "火车南站广场", "国鼎路南", "广化桥", "双井头（鹿城区教育局）",
+        "上陡门十组团", "高品街沙洲路", "七彩路高品街",
+    }
+    blocked_b6 = call("api_evaluate", json.dumps({
+        "city": "温州",
+        "steps": [{
+            "line_id": "wz_bus_b6", "direction_label": "火车南站公交枢纽方向",
+            "from_station": "国鼎路南", "to_station": "火车南站公交枢纽", "manual": False,
+        }],
+    }, ensure_ascii=False))
+    assert blocked_b6["failedStep"] == 0 and "不停靠" in (blocked_b6.get("error") or ""), \
+        "温州B6路火车南站方向不应停靠国鼎路南"
+    assert bus8["type"] == "bus" and bus8["color"] == "#54C0FF"
+    assert bus8["firstTrain"] == "" and bus8["lastTrain"] == ""
+    assert bus8["stationCount"] == 39
+    bus8_detail = call("api_line", "wz_bus_b8")["line"]
+    assert bus8_detail["directionSplit"] is True, "温州B8路应识别为上下行停靠站不一致"
+    bus8_split = {row["label"]: row for row in bus8_detail["directionStops"]}
+    outbound_b8 = [
+        "双屿客运中心东", "温金路半垟东路", "过境路康华路", "过境路营楼路", "瓯浦垟",
+        "集新未来社区南", "下桥东", "过境路振瓯路", "三维桥", "水心汇昌", "葡萄棚",
+        "市车管所", "过境路牛山北路", "城西公交", "S1德政（十里亭）", "S1德政换乘站",
+        "牛山南路双堡西路", "慈湖北村", "慈湖南村", "蟠凤前岸", "南湖路龙霞路",
+        "瓯越大道南湖路（横港头）", "三垟湿地西", "上蔡东", "附一医南白象院区东",
+        "附一医南白象院区公交客运枢纽", "徐岙大桥", "景观大道", "温州大学北校区",
+        "温州职业技术学院", "温州大学南校区东", "高教园区派出所", "睦祥锦园", "南阳大桥",
+        "高科锦园", "茶山立体车库首末站",
+    ]
+    inbound_b8 = [
+        "茶山立体车库首末站", "高科锦园", "南阳大桥", "睦祥锦园", "高教园区派出所",
+        "温州大学南校区东", "温州职业技术学院", "温州大学北校区", "景观大道", "徐岙大桥",
+        "附一医南白象院区公交客运枢纽", "附一医南白象院区东", "上蔡北", "三垟湿地西",
+        "南湖路瓯越大道", "南湖路龙霞路", "蟠凤前岸", "慈湖南村", "慈湖北村",
+        "牛山南路双堡西路", "S1德政换乘站", "S1德政（十里亭）", "城西公交",
+        "过境路牛山北路", "市车管所", "葡萄棚", "水心汇昌", "三维桥", "过境路振瓯路",
+        "下桥东", "集新未来社区南", "瓯浦垟", "过境路营楼路", "过境路康华路",
+        "温金路半垟东路", "双屿公交枢纽", "双屿客运中心东",
+    ]
+    assert [stop["station"] for stop in bus8_split["茶山立体车库首末站方向"]["stops"]] == outbound_b8
+    assert [stop["station"] for stop in bus8_split["双屿客运中心东方向"]["stops"]] == inbound_b8
+    assert set(bus8_split["茶山立体车库首末站方向"]["skipped"]) == {
+        "双屿公交枢纽", "南湖路瓯越大道", "上蔡北",
+    }
+    assert set(bus8_split["双屿客运中心东方向"]["skipped"]) == {
+        "瓯越大道南湖路（横港头）", "上蔡东",
+    }
+    blocked_b8 = call("api_evaluate", json.dumps({
+        "city": "温州",
+        "steps": [{
+            "line_id": "wz_bus_b8", "direction_label": "双屿客运中心东方向",
+            "from_station": "上蔡东", "to_station": "双屿客运中心东", "manual": False,
+        }],
+    }, ensure_ascii=False))
+    assert blocked_b8["failedStep"] == 0 and "不停靠" in (blocked_b8.get("error") or ""), \
+        "温州B8路双屿方向不应停靠上蔡东"
+    assert bus["type"] == "bus" and bus["color"] == "#54C0FF"
+    assert bus["firstTrain"] == "06:00" and bus["lastTrain"] == "23:00"
+    bus_detail = call("api_line", "wz_bus_b1")["line"]
+    assert bus_detail["directionSplit"] is True, "温州B1路应识别为上下行停靠站不一致"
+    split = {row["label"]: row for row in bus_detail["directionStops"]}
+    assert len(split["火车南站公交枢纽方向"]["stops"]) == 24
+    assert len(split["S1惠民路首末站方向"]["stops"]) == 23
+    assert set(split["火车南站公交枢纽方向"]["skipped"]) == {
+        "江滨西路口", "火车温州站公交枢纽",
+    }
+    assert set(split["S1惠民路首末站方向"]["skipped"]) == {
+        "S1惠民路南", "锦源路口", "车站大道北口",
+    }
+    blocked = call("api_evaluate", json.dumps({
+        "city": "温州",
+        "steps": [{
+            "line_id": "wz_bus_b1", "direction_label": "S1惠民路首末站方向",
+            "from_station": "S1惠民路南", "to_station": "S1惠民路首末站", "manual": False,
+        }],
+    }, ensure_ascii=False))
+    assert blocked["failedStep"] == 0 and "不停靠" in (blocked.get("error") or ""), \
+        "温州B1路反向不应停靠 S1惠民路南"
+    for station in ("灵昆", "机场"):
+        interchange_hints = {
+            hint["id"]: hint
+            for hint in call("api_transfer_hints", station, "wz_s1")["hints"]
+        }
+        assert "wz_s2" in interchange_hints and not interchange_hints["wz_s2"]["transfer"], \
+            f"{station} 应支持S1、S2线同站换乘"
+    systems = {
+        item["system"]: item
+        for item in call("api_transfer_hints", "动车南站", "")["stationSystems"]
+    }
+    assert systems["国家铁路系统"]["station"] == "温州南", \
+        "动车南站应提示转乘国家铁路温州南站"
+    first_terminal_hints = {
+        item["id"]: item
+        for item in call("api_transfer_hints", "S1惠民路首末站", "wz_bus_b1")["hints"]
+    }
+    assert first_terminal_hints["wz_s1"]["transferStation"] == "惠民路", \
+        "S1惠民路首末站应提示转乘市域铁惠民路站"
+    bus_transfer_hints = call("api_transfer_hints", "火车南站公交枢纽", "wz_bus_b1")
+    assert bus_transfer_hints["stationSystems"][0]["station"] == "温州南"
+    assert any(
+        item["id"] == "wz_s1" and item["transferStation"] == "动车南站"
+        for item in bus_transfer_hints["hints"]
+    ), "火车南站公交枢纽应提示转乘市域铁动车南站"
+    station_hints = {
+        item["system"]: item
+        for item in call("api_transfer_hints", "火车温州站公交枢纽", "wz_bus_b1")["stationSystems"]
+    }
+    assert station_hints["国家铁路系统"]["station"] == "温州"
+    north_station_hints = {
+        item["system"]: item
+        for item in call("api_transfer_hints", "温州北站公交枢纽", "wz_bus_b3")["stationSystems"]
+    }
+    assert north_station_hints["国家铁路系统"]["station"] == "温州北"
+    south_station_hints = call("api_transfer_hints", "火车南站公交枢纽", "wz_bus_b5")
+    assert south_station_hints["stationSystems"][0]["station"] == "温州南"
+    assert any(
+        item["id"] == "wz_s1" and item["transferStation"] == "动车南站"
+        for item in south_station_hints["hints"]
+    ), "温州B5路火车南站公交枢纽应提示国铁与市域铁换乘"
+    b6_station_hints = call("api_transfer_hints", "火车南站公交枢纽", "wz_bus_b6")
+    assert b6_station_hints["stationSystems"][0]["station"] == "温州南"
+    assert any(item["id"] == "wz_s1" for item in b6_station_hints["hints"])
+    b8_station_hints = {
+        item["id"]: item
+        for item in call("api_transfer_hints", "S1德政换乘站", "wz_bus_b8")["hints"]
+    }
+    assert b8_station_hints["wz_s1"]["transferStation"] == "德政"
+    olympic_station_hints = {
+        item["id"]: item
+        for item in call("api_transfer_hints", "S1奥体中心", "wz_bus_b5")["hints"]
+    }
+    assert olympic_station_hints["wz_s1"]["transferStation"] == "奥体中心"
+    olympic_terminal_hints = {
+        item["id"]: item
+        for item in call("api_transfer_hints", "S1奥体中心首末站", "wz_bus_b5")["hints"]
+    }
+    assert olympic_terminal_hints["wz_s1"]["transferStation"] == "奥体中心"
+    print("[√] 温州：S1、S2及B1、B3、B5、B6、B8正常（含上下行差异与铁路换乘）")
+
+
+def check_hangzhou() -> None:
+    """杭州：验证已录入的轨道线路与水上巴士、其余线路框架及运营商信息。"""
+    doc = call("api_city_json", "杭州")["city"]
+    assert doc["systems"] == ["地铁系统", "杭海城际系统", "水上巴士系统", "城际系统"]
+    expected = [
+        ("hz_m1", "杭州地铁1号线", "1号线", "metro", "#F1278B", "杭州杭港地铁有限公司", "地铁系统"),
+        ("hz_m2", "杭州地铁2号线", "2号线", "metro", "#E85E01", "杭州市地铁集团有限责任公司", "地铁系统"),
+        ("hz_m3", "杭州地铁3号线", "3号线", "metro", "#F6CF11", "杭州市地铁集团有限责任公司", "地铁系统"),
+        ("hz_m3_branch", "杭州地铁3号线支线", "3号线支线", "metro", "#F6CF11", "杭州市地铁集团有限责任公司", "地铁系统"),
+        ("hz_m4", "杭州地铁4号线", "4号线", "metro", "#59FF17", "杭州市地铁集团有限责任公司", "地铁系统"),
+        ("hz_m5", "杭州地铁5号线", "5号线", "metro", "#40F3C6", "杭州杭港地铁有限公司", "地铁系统"),
+        ("hz_m6", "杭州地铁6号线", "6号线", "metro", "#2882FE", "杭州市地铁集团有限责任公司", "地铁系统"),
+        ("hz_m6_branch", "杭州地铁6号线支线", "6号线支线", "metro", "#2882FE", "杭州市地铁集团有限责任公司", "地铁系统"),
+        ("hz_m7", "杭州地铁7号线", "7号线", "metro", "#5B01FA", "杭州市地铁集团有限责任公司", "地铁系统"),
+        ("hz_m8", "杭州地铁8号线", "8号线", "metro", "#950064", "杭州市地铁集团有限责任公司", "地铁系统"),
+        ("hz_m9", "杭州地铁9号线", "9号线", "metro", "#B43C01", "杭州市地铁集团有限责任公司", "地铁系统"),
+        ("hz_m10", "杭州地铁10号线", "10号线", "metro", "#C9AE00", "杭州市地铁集团有限责任公司", "地铁系统"),
+        ("hz_m16", "杭州地铁16号线", "16号线", "metro", "#FF9141", "杭州市地铁集团有限责任公司", "地铁系统"),
+        ("hz_m19", "杭州地铁19号线", "19号线", "metro", "#5FFFDB", "杭州市地铁集团有限责任公司", "地铁系统"),
+        ("hz_hanghaichengji", "杭海城际铁路", "杭海城际", "suburban", "#2FACFB", "浙江杭海城际铁路有限公司", "杭海城际系统"),
+        ("hz_waterbus_1", "杭州水上巴士1号线", "水上巴士1号线", "ferry", "#54EBFF", "", "水上巴士系统"),
+        ("hz_waterbus_2", "杭州水上巴士2号线", "水上巴士2号线", "ferry", "#54EBFF", "", "水上巴士系统"),
+        ("hz_waterbus_3", "杭州水上巴士3号线", "水上巴士3号线", "ferry", "#54EBFF", "", "水上巴士系统"),
+        ("hz_waterbus_7", "杭州水上巴士7号线", "水上巴士7号线", "ferry", "#54EBFF", "", "水上巴士系统"),
+        ("hs_intercity", "绍兴轨道交通城际线", "绍兴轨道交通城际线", "suburban", "#000000", "", "城际系统"),
+    ]
+    actual = [
+        (
+            line["id"], line["name"], line["short_name"], line["type"], line["color"],
+            line["operator"], line["system"],
+        )
+        for line in doc["lines"]
+    ]
+    assert actual == expected, "杭州线路名称、类型、颜色、运营商和系统应与框架一致"
+    expected_stations = [
+        "湘湖", "滨康路", "西兴", "滨和路", "江陵路", "近江", "婺江路", "城站", "定安路",
+        "龙翔桥", "凤起路", "武林广场", "西湖文化广场", "打铁关", "闸弄口", "火车东站",
+        "彭埠", "七堡", "九和路", "九堡", "客运中心", "下沙西", "金沙湖", "高沙路", "文泽路",
+        "文海南路", "云水", "下沙江滨", "杭州大会展中心", "港城大道", "南阳", "向阳路",
+        "萧山国际机场",
+    ]
+    assert doc["lines"][0]["stations"] == expected_stations
+    assert doc["lines"][0]["travel_minutes"] == [3.0] * 32
+    expected_stations_2 = [
+        "良渚", "杜甫村", "白洋", "金家渡", "墩祥街", "三墩", "虾龙圩", "三坝", "文新", "丰潭路",
+        "古翠路", "学院路", "下宁桥", "沈塘桥", "武林门", "凤起路", "中河北路", "建国北路",
+        "庆菱路", "庆春广场", "钱江路", "钱江世纪城", "盈丰路", "飞虹路", "振宁路", "建设三路",
+        "建设一路", "人民广场", "杭发厂", "人民路", "潘水", "曹家桥", "朝阳",
+    ]
+    assert doc["lines"][1]["stations"] == expected_stations_2
+    assert doc["lines"][1]["travel_minutes"] == [3.0] * 32
+    assert [direction["label"] for direction in doc["lines"][1]["directions"]] == [
+        "朝阳方向", "良渚方向",
+    ]
+    expected_stations_3 = [
+        "星桥", "黄鹤山", "华鹤街", "丁桥", "桃花湖公园", "同协路", "华丰路", "汽轮广场", "新天地街",
+        "善贤", "大关", "香积寺", "潮王路", "西湖文化广场", "武林广场", "武林门", "黄龙洞",
+        "黄龙体育中心", "古荡", "古荡新村", "古墩路", "东岳", "花坞", "西溪湿地南", "洪园", "联胜路",
+        "高教路", "全丰", "绿汀路", "文一西路", "龙舟北路", "火车西站", "吴山前村",
+    ]
+    assert doc["lines"][2]["stations"] == expected_stations_3
+    assert doc["lines"][2]["travel_minutes"] == [3.0] * 32
+    assert [direction["label"] for direction in doc["lines"][2]["directions"]] == [
+        "吴山前村方向", "星桥方向",
+    ]
+    expected_stations_3_branch = [
+        "星桥", "黄鹤山", "华鹤街", "丁桥", "桃花湖公园", "同协路", "华丰路", "汽轮广场", "新天地街",
+        "善贤", "大关", "香积寺", "潮王路", "西湖文化广场", "武林广场", "武林门", "黄龙洞",
+        "黄龙体育中心", "古荡", "古荡新村", "古墩路", "东岳", "花坞", "西溪湿地南", "留下", "屏峰",
+        "小和山", "石马",
+    ]
+    assert doc["lines"][3]["stations"] == expected_stations_3_branch
+    assert doc["lines"][3]["travel_minutes"] == [3.0] * 27
+    assert [direction["label"] for direction in doc["lines"][3]["directions"]] == [
+        "石马方向", "星桥方向",
+    ]
+    expected_stations_4 = [
+        "池华街", "金家渡", "好运街", "杭行路", "储运路", "平安桥", "独城生态公园", "吴家角港",
+        "桃源街", "皋亭坝", "新天地街", "华中南路", "笕桥老街", "黎明", "明石路", "彭埠",
+        "火车东站", "新风", "新塘", "景芳", "钱江路", "江锦路", "市民中心", "城星路", "近江",
+        "甬江路", "南星桥", "复兴路", "水澄桥", "联庄", "中医药大学", "杨家墩", "浦沿",
+    ]
+    assert doc["lines"][4]["stations"] == expected_stations_4
+    assert doc["lines"][4]["travel_minutes"] == [3.0] * 32
+    assert [direction["label"] for direction in doc["lines"][4]["directions"]] == [
+        "浦沿方向", "池华街方向",
+    ]
+    expected_stations_5 = [
+        "南湖东", "金星", "绿汀路", "葛巷", "创景路", "良睦路", "杭师大仓前", "永福", "五常", "蒋村",
+        "浙大紫金港", "三坝", "萍水街", "和睦", "大运河", "拱宸桥东", "善贤", "西文街", "东新园",
+        "杭氧", "打铁关", "宝善桥", "建国北路", "万安桥", "城站", "江城路", "候潮门", "南星桥",
+        "长河", "聚才路", "江晖路", "滨康路", "博奥路", "金鸡路", "人民广场", "育才北路",
+        "通惠中路", "火车南站", "双桥", "姑娘桥",
+    ]
+    assert doc["lines"][5]["stations"] == expected_stations_5
+    assert doc["lines"][5]["travel_minutes"] == [3.0] * 39
+    assert [direction["label"] for direction in doc["lines"][5]["directions"]] == [
+        "姑娘桥方向", "南湖东方向",
+    ]
+    expected_stations_6 = [
+        "枸桔弄", "火车东站（东广场）", "元宝塘", "昙花庵路", "三堡", "亚运村", "丰北", "钱江世纪城",
+        "博览中心", "奥体中心", "星民", "江陵路", "江汉路", "长河", "建业路", "诚业路", "伟业路",
+        "中医药大学", "西浦路", "之江文化中心", "枫桦西路", "美院象山", "音乐学院", "中村",
+        "野生动物园东", "银湖", "虎啸杏", "受降", "富阳客运中心", "高桥", "阳陂湖", "公望街", "桂花西路",
+    ]
+    assert doc["lines"][6]["stations"] == expected_stations_6
+    assert doc["lines"][6]["travel_minutes"] == [3.0] * 32
+    assert [direction["label"] for direction in doc["lines"][6]["directions"]] == [
+        "桂花西路方向", "枸桔弄方向",
+    ]
+    assert ["火车东站（东广场）", "火车东站"] in doc["aliases"]
+    metro_lines = [line for line in doc["lines"] if line["system"] == "地铁系统"]
+    assert all(
+        line["headway_rush"] == 3 and line["headway_normal"] == 5
+        and line["first_train"] == "06:00" and line["last_train"] == "23:00"
+        for line in metro_lines
+    ), "杭州地铁线路应统一首末班时间及高峰/平峰班距"
+    expected_stations_6_branch = [
+        "枸桔弄", "火车东站（东广场）", "元宝塘", "昙花庵路", "三堡", "亚运村", "丰北", "钱江世纪城",
+        "博览中心", "奥体中心", "星民", "江陵路", "江汉路", "长河", "建业路", "诚业路", "伟业路",
+        "中医药大学", "西浦路", "之江文化中心", "枫桦西路", "美院象山", "霞鸣街", "科海路", "双浦",
+    ]
+    assert doc["lines"][7]["stations"] == expected_stations_6_branch
+    assert doc["lines"][7]["travel_minutes"] == [3.0] * 24
+    assert [direction["label"] for direction in doc["lines"][7]["directions"]] == [
+        "双浦方向", "枸桔弄方向",
+    ]
+    expected_stations_7 = [
+        "吴山广场", "江城路", "莫邪塘", "观音塘", "市民中心", "奥体中心", "兴议", "明星路", "建设三路",
+        "新兴路", "新汉路", "新街", "合欢路", "盈中", "坎山", "新港", "萧山国际机场", "永盛路",
+        "新镇路", "义蓬", "塘新线", "青六中路", "启成路", "江东二路",
+    ]
+    assert doc["lines"][8]["stations"] == expected_stations_7
+    assert doc["lines"][8]["travel_minutes"] == [3.0] * 23
+    assert [direction["label"] for direction in doc["lines"][8]["directions"]] == [
+        "江东二路方向", "吴山广场方向",
+    ]
+    expected_stations_8 = [
+        "文海南路", "工商大学云滨", "桥头堡", "河庄路", "青西三路", "青六中路", "仓北村", "冯娄村", "新湾路",
+    ]
+    assert doc["lines"][9]["stations"] == expected_stations_8
+    assert doc["lines"][9]["travel_minutes"] == [3.0] * 8
+    assert [direction["label"] for direction in doc["lines"][9]["directions"]] == [
+        "新湾路方向", "文海南路方向",
+    ]
+    expected_stations_9 = [
+        "观音塘", "新业路", "钱江路", "江河汇", "三堡", "御道", "五堡", "六堡", "红普南路", "九睦路",
+        "客运中心", "乔司南", "乔司", "翁梅", "临平南高铁站", "南苑", "临平", "邱山大街", "荷禹路",
+        "五洲路", "龙安",
+    ]
+    assert doc["lines"][10]["stations"] == expected_stations_9
+    assert doc["lines"][10]["travel_minutes"] == [3.0] * 20
+    assert [direction["label"] for direction in doc["lines"][10]["directions"]] == [
+        "龙安方向", "观音塘方向",
+    ]
+    expected_stations_10 = [
+        "逸盛路", "金德路", "杭行路", "祥园路", "渡驾桥", "花园岗", "和睦", "北大桥", "翠柏路",
+        "学院路", "文三路", "黄龙体育中心",
+    ]
+    assert doc["lines"][11]["stations"] == expected_stations_10
+    assert doc["lines"][11]["travel_minutes"] == [3.0] * 11
+    assert [direction["label"] for direction in doc["lines"][11]["directions"]] == [
+        "黄龙体育中心方向", "逸盛路方向",
+    ]
+    expected_stations_19 = [
+        "火车西站", "创景路", "海创园", "荆长路", "西溪湿地北", "五联", "文三路", "沈塘桥", "西湖文化广场",
+        "驿城路", "火车东站（东广场）", "御道", "平澜路", "耕文路", "知行路", "萧山国际机场", "永盛路",
+    ]
+    assert doc["lines"][13]["stations"] == expected_stations_19
+    assert doc["lines"][13]["travel_minutes"] == [3.0] * 16
+    assert [direction["label"] for direction in doc["lines"][13]["directions"]] == [
+        "永盛路方向", "火车西站方向",
+    ]
+    assert all(
+        line["stations"] == [] and line["travel_minutes"] == [] and line["directions"] == []
+        for line in doc["lines"][12:13]
+    ), "杭州未提供站点的地铁线路应保留空站序，等待后续站点清单"
+    expected_stations_hanghaichengji = [
+        "临平南高铁站", "许村", "海宁高铁西站", "长安（东方学院）", "长安东", "周王庙",
+        "盐官", "桐九公路", "斜桥", "皮革城", "海昌路", "浙大国际校区",
+    ]
+    assert doc["lines"][14]["name"] == "杭海城际铁路"
+    assert doc["lines"][14]["short_name"] == "杭海城际"
+    assert doc["lines"][14]["stations"] == expected_stations_hanghaichengji
+    assert doc["lines"][14]["travel_minutes"] == [3.0] * 11
+    assert doc["lines"][14]["headway_rush"] == 5
+    assert doc["lines"][14]["headway_normal"] == 10
+    assert [direction["label"] for direction in doc["lines"][14]["directions"]] == [
+        "浙大国际校区方向", "临平南高铁站方向",
+    ]
+    assert doc["lines"][15]["stations"] == [
+        "运河天地", "拱宸桥", "信义坊", "武林门", "艮山门", "濮家",
+    ]
+    assert doc["lines"][15]["travel_minutes"] == [3.0] * 5
+    assert doc["lines"][15]["type"] == "ferry"
+    assert doc["lines"][15]["color"] == "#54EBFF"
+    assert doc["lines"][15]["first_train"] == "07:00"
+    assert doc["lines"][15]["last_train"] == "16:00"
+    assert doc["lines"][15]["headway_rush"] == 0
+    assert doc["lines"][15]["headway_normal"] == 0
+    assert doc["lines"][16]["stations"] == [
+        "信义坊", "北新关", "和睦", "古翠", "古墩", "紫荆花路", "浙大（紫金港校区）", "杨家桥", "蒋村",
+    ]
+    assert doc["lines"][16]["travel_minutes"] == [3.0] * 8
+    assert doc["lines"][16]["first_train"] == "07:30"
+    assert doc["lines"][16]["last_train"] == "16:10"
+    assert doc["lines"][16]["headway_rush"] == 0
+    assert doc["lines"][16]["headway_normal"] == 0
+    assert doc["lines"][17]["stations"] == [
+        "半山", "北景园", "杭玻", "欢喜永宁桥", "皋亭坝", "西文", "城北体育公园", "大关", "工大",
+        "朝晖", "打铁关",
+    ]
+    assert doc["lines"][17]["travel_minutes"] == [3.0] * 10
+    assert doc["lines"][17]["first_train"] == "08:10"
+    assert doc["lines"][17]["last_train"] == "17:30"
+    assert doc["lines"][17]["headway_rush"] == 0
+    assert doc["lines"][17]["headway_normal"] == 0
+    assert doc["lines"][18]["stations"] == [
+        "坝子桥", "宝善桥", "广安新桥", "潮鸣寺巷", "菜市桥", "葵巷", "浙二医院", "城站火车站", "梅花碑",
+    ]
+    assert doc["lines"][18]["travel_minutes"] == [3.0] * 8
+    assert doc["lines"][18]["first_train"] == "07:40"
+    assert doc["lines"][18]["last_train"] == "17:00"
+    assert doc["lines"][18]["headway_rush"] == 0
+    assert doc["lines"][18]["headway_normal"] == 0
+    city = call("api_load_city", "杭州")
+    assert city["city"]["lineCount"] == 20 and city["city"]["stationCount"] == 294
+    intercity = doc["lines"][19]
+    assert intercity["color2"] == "#FFFFFF"
+    assert intercity["stations"] == [
+        "宁波", "余姚", "上虞", "迪荡", "绍兴", "柯桥", "钱清", "杭州南",
+    ]
+    assert intercity["travel_minutes"] == [3.0] * 7
+    hangzhou_intercity_hints = call(
+        "api_transfer_hints", "火车南站", "hz_m5"
+    )["hints"]
+    assert any(
+        item["id"] == "hs_intercity" and item["transferStation"] == "杭州南"
+        for item in hangzhou_intercity_hints
+    ), "杭州火车南站应提示换乘绍兴轨道交通城际线"
+    for station, rail_station, line_id in (
+        ("城站", "杭州", "hz_m1"),
+        ("火车东站", "杭州东", "hz_m1"),
+        ("火车东站", "杭州东", "hz_m4"),
+        ("火车西站", "杭州西", "hz_m3"),
+        ("火车南站", "杭州南", "hz_m5"),
+        ("火车东站（东广场）", "杭州东", "hz_m6"),
+        ("火车东站（东广场）", "杭州东", "hz_m19"),
+        ("临平南高铁站", "临平南", "hz_m9"),
+        ("海宁高铁西站", "海宁西", "hz_hanghaichengji"),
+    ):
+        station_systems = call("api_transfer_hints", station, line_id)["stationSystems"]
+        assert any(
+            item["system"] == "国家铁路系统" and item["station"] == rail_station
+            for item in station_systems
+        ), f"{station} 应提示转乘国铁{rail_station}"
+    linping_south_hints = call(
+        "api_transfer_hints", "临平南高铁站", "hz_m9"
+    )["hints"]
+    assert any(
+        item["id"] == "hz_hanghaichengji" and item["transfer"]
+        and item["transferStation"] == "临平南高铁站"
+        for item in linping_south_hints
+    ), "临平南高铁站应提示转乘杭海城际"
+    waterbus_hints = call("api_transfer_hints", "武林门", "hz_waterbus_1")["hints"]
+    assert any(
+        item["id"] == "hz_m1" and item["transfer"]
+        and item["transferStation"] == "武林广场"
+        for item in waterbus_hints
+    ), "水上巴士武林门站应提示转乘地铁武林广场站"
+    waterbus_2_hints = call("api_transfer_hints", "杨家桥", "hz_waterbus_2")["hints"]
+    assert any(
+        item["id"] == "hz_m5" and item["transfer"]
+        and item["transferStation"] == "蒋村"
+        for item in waterbus_2_hints
+    ), "水上巴士杨家桥站应提示转乘地铁蒋村站"
+    waterbus_7_baoshanqiao = call(
+        "api_transfer_hints", "宝善桥", "hz_waterbus_7"
+    )["hints"]
+    assert any(
+        item["id"] == "hz_m5" and item["transfer"]
+        and item["transferStation"] == "宝善桥"
+        for item in waterbus_7_baoshanqiao
+    ), "水上巴士宝善桥站应提示转乘地铁宝善桥站"
+    waterbus_7_chaoming = call(
+        "api_transfer_hints", "潮鸣寺巷", "hz_waterbus_7"
+    )["hints"]
+    assert any(
+        item["id"] == "hz_m2" and item["transfer"]
+        and item["transferStation"] == "建国北路"
+        for item in waterbus_7_chaoming
+    ), "水上巴士潮鸣寺巷应提示转乘地铁建国北路站"
+    waterbus_7_kuixiang = call(
+        "api_transfer_hints", "葵巷", "hz_waterbus_7"
+    )["hints"]
+    assert any(
+        item["id"] == "hz_m5" and item["transfer"]
+        and item["transferStation"] == "万安桥"
+        for item in waterbus_7_kuixiang
+    ), "水上巴士葵巷应提示转乘地铁万安桥站"
+    waterbus_7_chengzhan = call(
+        "api_transfer_hints", "城站火车站", "hz_waterbus_7"
+    )
+    assert any(
+        item["id"] == "hz_m1" and item["transfer"]
+        and item["transferStation"] == "城站"
+        for item in waterbus_7_chengzhan["hints"]
+    ), "水上巴士城站火车站应提示转乘地铁城站"
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "杭州"
+        for item in waterbus_7_chengzhan["stationSystems"]
+    ), "水上巴士城站火车站应提示转乘国铁杭州站"
+    fengqi_hints = call("api_transfer_hints", "凤起路", "hz_m2")["hints"]
+    assert any(item["id"] == "hz_m1" and not item["transfer"] for item in fengqi_hints)
+    west_lake_hints = call("api_transfer_hints", "西湖文化广场", "hz_m3")["hints"]
+    assert any(item["id"] == "hz_m1" and not item["transfer"] for item in west_lake_hints)
+    branch_interchange_hints = call(
+        "api_transfer_hints", "西湖文化广场", "hz_m3_branch"
+    )["hints"]
+    assert any(
+        item["id"] == "hz_m3" and not item["transfer"]
+        for item in branch_interchange_hints
+    )
+    wulinmen_hints = call("api_transfer_hints", "武林门", "hz_m3")["hints"]
+    assert any(item["id"] == "hz_m2" and not item["transfer"] for item in wulinmen_hints)
+    jinjia_du_hints = call("api_transfer_hints", "金家渡", "hz_m4")["hints"]
+    assert any(item["id"] == "hz_m2" and not item["transfer"] for item in jinjia_du_hints)
+    chengzhan_hints = call("api_transfer_hints", "城站", "hz_m5")["hints"]
+    assert any(item["id"] == "hz_m1" and not item["transfer"] for item in chengzhan_hints)
+    east_station_hints = call(
+        "api_transfer_hints", "火车东站（东广场）", "hz_m6"
+    )["hints"]
+    assert any(item["id"] == "hz_m1" and not item["transfer"] for item in east_station_hints)
+    assert any(item["id"] == "hz_m4" and not item["transfer"] for item in east_station_hints)
+    east_19_hints = call(
+        "api_transfer_hints", "火车东站（东广场）", "hz_m19"
+    )["hints"]
+    assert any(item["id"] == "hz_m1" and not item["transfer"] for item in east_19_hints)
+    assert any(item["id"] == "hz_m4" and not item["transfer"] for item in east_19_hints)
+    branch_6_hints = call("api_transfer_hints", "奥体中心", "hz_m6_branch")["hints"]
+    assert any(item["id"] == "hz_m6" and not item["transfer"] for item in branch_6_hints)
+    city_center_hints = call("api_transfer_hints", "市民中心", "hz_m7")["hints"]
+    assert any(item["id"] == "hz_m4" and not item["transfer"] for item in city_center_hints)
+    qingliu_hints = call("api_transfer_hints", "青六中路", "hz_m8")["hints"]
+    assert any(item["id"] == "hz_m7" and not item["transfer"] for item in qingliu_hints)
+    he_mu_hints = call("api_transfer_hints", "和睦", "hz_m10")["hints"]
+    assert any(item["id"] == "hz_m5" and not item["transfer"] for item in he_mu_hints)
+    print("[√] 杭州：地铁、杭海城际、水上巴士及绍兴轨道交通城际线均正常")
+
+
+def check_jiaxing() -> None:
+    """嘉兴：验证有轨电车、复用的杭海城际及铁路换乘。"""
+    doc = call("api_city_json", "嘉兴")["city"]
+    assert doc["systems"] == ["有轨电车系统", "杭海城际系统"]
+    tram = doc["lines"][0]
+    assert tram["id"] == "jx_tram_1"
+    assert tram["name"] == "有轨电车1号线"
+    assert tram["type"] == "tram" and tram["color"] == "#F43D2A"
+    assert tram["headway_rush"] == 10 and tram["headway_normal"] == 30
+    assert tram["stations"] == [
+        "中山东路安乐路", "中山东路禾兴南路", "中山东路建国南路（瓶山）", "人民公园", "嘉兴火车站",
+        "纺工路滨河路", "纺工路景湖路", "纺工路南溪西路", "纺工路烟雨路", "嘉兴一中",
+        "纺工路由拳路", "由拳路商务大道", "由拳路双溪路", "庆丰路长水路", "有轨电车庆丰路基地",
+        "嘉兴南站",
+    ]
+    assert tram["travel_minutes"] == [3.0] * 15
+    hanghaichengji = doc["lines"][1]
+    assert hanghaichengji["id"] == "hz_hanghaichengji"
+    source_doc = json.loads((ROOT / "py" / "data" / "杭州.json").read_text(encoding="utf-8"))
+    source_line = next(line for line in source_doc["lines"] if line["id"] == "hz_hanghaichengji")
+    assert hanghaichengji == source_line, "嘉兴杭海城际应复用杭州的线路定义"
+    city = call("api_load_city", "嘉兴")
+    assert city["city"]["lineCount"] == 2 and city["city"]["stationCount"] == 28
+    for station, rail_station, line_id in (
+        ("嘉兴火车站", "嘉兴", "jx_tram_1"),
+        ("嘉兴南站", "嘉兴", "jx_tram_1"),
+        ("临平南高铁站", "临平南", "hz_hanghaichengji"),
+        ("海宁高铁西站", "海宁西", "hz_hanghaichengji"),
+    ):
+        station_systems = call("api_transfer_hints", station, line_id)["stationSystems"]
+        assert any(
+            item["system"] == "国家铁路系统" and item["station"] == rail_station
+            for item in station_systems
+        ), f"{station} 应提示转乘国铁{rail_station}"
+    print("[√] 嘉兴：有轨电车1号线、杭海城际及国铁换乘正常")
+
+
+def check_nanchang() -> None:
+    """南昌：验证地铁线路站序、运营参数、区间时长及铁路换乘。"""
+    doc = call("api_city_json", "南昌")["city"]
+    result = call("api_validate_city", json.dumps(doc, ensure_ascii=False))
+    assert result["valid"], f"南昌线路数据应通过校验：{result['errors']}"
+    assert doc["systems"] == ["地铁系统"]
+    line = doc["lines"][0]
+    assert line["id"] == "nc_m1" and line["name"] == "南昌地铁1号线"
+    assert line["type"] == "metro" and line["color"] == "#D71C3D"
+    assert line["headway_rush"] == 5 and line["headway_normal"] == 9
+    assert line["first_train"] == "06:00" and line["last_train"] == "23:00"
+    assert line["stations"] == [
+        "昌北机场", "汇贤大道", "建业大道", "定子山", "冠山", "南齿", "方志敏大道", "蛟桥", "双港",
+        "孔目湖", "长江路", "珠江路", "庐山南大道", "绿茵路", "卫东", "地铁大厦", "秋水广场",
+        "滕王阁", "万寿宫", "八一馆", "八一广场", "丁公路北", "师大南路", "彭家桥", "谢家村",
+        "青山湖大道", "高新大道", "艾溪湖西", "艾溪湖东", "太子殿", "奥体中心", "瑶湖西", "瑶湖东",
+        "麻丘",
+    ]
+    assert len(line["travel_minutes"]) == 33 and line["travel_minutes"][0] == 6.0
+    assert line["travel_minutes"][1:] == [3.0] * 32
+    city = call("api_load_city", "南昌")
+    assert city["city"]["lineCount"] == 4 and city["city"]["stationCount"] == 113
+    line2 = doc["lines"][1]
+    assert line2["id"] == "nc_m2" and line2["name"] == "南昌地铁2号线"
+    assert line2["type"] == "metro" and line2["color"] == "#F2D12A"
+    assert line2["headway_rush"] == 5 and line2["headway_normal"] == 9
+    assert line2["first_train"] == "06:00" and line2["last_train"] == "23:00"
+    assert line2["stations"] == [
+        "南路", "南昌中学", "生米", "九龙湖南", "市民中心", "鹰潭街", "国博", "西站南广场", "南昌西站",
+        "龙岗", "国体中心", "卧龙山", "岭北", "前湖大道", "学府大道东", "翠苑路", "地铁大厦", "雅苑路",
+        "红谷中大道", "阳明公园", "青山路口", "福州路", "八一广场", "永叔路", "丁公路南", "南昌火车站",
+        "顺外", "辛家庵", "楞上", "北罗", "李巷", "沈桥", "观田", "罗家集", "枫下", "国展中心", "南昌东站",
+    ]
+    assert line2["travel_minutes"] == [3.0] * 36
+    line3 = doc["lines"][2]
+    assert line3["id"] == "nc_m3" and line3["name"] == "南昌地铁3号线"
+    assert line3["type"] == "metro" and line3["color"] == "#2D89C4"
+    assert line3["headway_rush"] == 5 and line3["headway_normal"] == 9
+    assert line3["first_train"] == "06:00" and line3["last_train"] == "23:00"
+    assert line3["stations"] == [
+        "京东大道", "梁万", "火炬广场", "国威路", "青山湖西", "上沙沟", "青山路口", "墩子塘", "八一馆",
+        "六眼井", "绳金塔", "十字街", "京家山", "江铃", "施尧", "八大山人", "邓埠", "复兴大道东",
+        "沥山", "柏岗", "斗门", "银三角北",
+    ]
+    assert line3["travel_minutes"] == [3.0] * 21
+    line4 = doc["lines"][3]
+    assert line4["id"] == "nc_m4" and line4["name"] == "南昌地铁4号线"
+    assert line4["type"] == "metro" and line4["color"] == "#74B541"
+    assert line4["headway_rush"] == 5 and line4["headway_normal"] == 9
+    assert line4["first_train"] == "06:00" and line4["last_train"] == "23:00"
+    assert line4["stations"] == [
+        "鱼尾洲", "科技城", "北沥", "火炬", "民园路西", "七里", "起凤路", "上沙沟", "人民公园",
+        "丁公路北", "丁公路南", "坛子口", "绳金塔", "桃苑", "南昌大桥东", "灌婴路", "云天路",
+        "观洲", "丁家洲", "新洪城大市场", "东新", "安丰", "怀玉山大道", "西站南广场", "礼庄山",
+        "中堡", "璜溪", "裕丰街", "白马山",
+    ]
+    assert line4["travel_minutes"] == [3.0] * 28
+    for station, rail_station, line_id in (
+        ("昌北机场", "昌北机场", "nc_m1"),
+        ("西站南广场", "南昌西", "nc_m2"),
+        ("南昌西站", "南昌西", "nc_m2"),
+        ("南昌火车站", "南昌", "nc_m2"),
+        ("南昌东站", "南昌东", "nc_m2"),
+    ):
+        systems = call("api_transfer_hints", station, line_id)["stationSystems"]
+        assert any(
+            item["system"] == "国家铁路系统" and item["station"] == rail_station
+            for item in systems
+        ), f"{station} 应提示转乘国铁{rail_station}"
+    for station, line_id, other_line_id in (
+        ("青山路口", "nc_m2", "nc_m3"),
+        ("八一馆", "nc_m1", "nc_m3"),
+        ("丁公路北", "nc_m1", "nc_m4"),
+        ("丁公路南", "nc_m2", "nc_m4"),
+        ("上沙沟", "nc_m3", "nc_m4"),
+        ("绳金塔", "nc_m3", "nc_m4"),
+        ("西站南广场", "nc_m2", "nc_m4"),
+    ):
+        hints = call("api_transfer_hints", station, line_id)["hints"]
+        assert any(item["id"] == other_line_id and not item["transfer"] for item in hints), \
+            f"{station} 应可同站换乘 {other_line_id}"
+    print("[√] 南昌：地铁1—4号线共113个去重站点，线路参数及换乘正常")
+
+
+def check_xiamen() -> None:
+    """厦门：验证地铁1号线站序、运营参数及厦门北站国铁换乘。"""
+    doc = call("api_city_json", "厦门")["city"]
+    result = call("api_validate_city", json.dumps(doc, ensure_ascii=False))
+    assert result["valid"], f"厦门线路数据应通过校验：{result['errors']}"
+    assert doc["systems"] == ["地铁系统", "快速公交系统"]
+    line = doc["lines"][0]
+    assert line["id"] == "xm_m1" and line["name"] == "厦门地铁1号线"
+    assert line["type"] == "metro" and line["color"] == "#EF7102"
+    assert line["headway_rush"] == 3 and line["headway_normal"] == 6
+    assert line["first_train"] == "06:00" and line["last_train"] == "23:00"
+    assert line["stations"] == [
+        "岩内", "厦门北站", "天水路", "集美大道", "集美软件园", "诚毅广场", "官任", "杏锦路",
+        "杏林村", "园博苑", "集美学村", "高崎", "殿前", "火炬园", "塘边", "乌石浦", "吕厝",
+        "莲花路口", "莲坂", "湖滨东路", "文灶", "将军祠", "中山公园", "镇海路",
+    ]
+    assert line["travel_minutes"] == [3.0] * 23
+    city = call("api_load_city", "厦门")
+    assert city["city"]["lineCount"] == 13 and city["city"]["stationCount"] == 130
+    systems = call("api_transfer_hints", "厦门北站", "xm_m1")["stationSystems"]
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "厦门北"
+        for item in systems
+    ), "厦门北站应提示转乘国铁厦门北"
+    line2 = doc["lines"][1]
+    assert line2["id"] == "xm_m2" and line2["name"] == "厦门地铁2号线"
+    assert line2["type"] == "metro" and line2["color"] == "#4AAE35"
+    assert line2["headway_rush"] == 3 and line2["headway_normal"] == 6
+    assert line2["first_train"] == "06:00" and line2["last_train"] == "23:00"
+    assert line2["stations"] == [
+        "天竺山", "东孚", "东瑶", "鼎美", "马銮中心", "新阳大道", "新垵", "翁角路", "马青路",
+        "海沧行政中心", "海沧商务中心", "海沧湾公园", "邮轮中心", "建业路", "湖滨中路", "体育中心",
+        "育秀东路", "吕厝", "江头", "后埔", "蔡塘", "古地石", "岭兜", "软件园二期", "何厝", "观音山",
+        "东宅", "两岸金融中心", "五通", "湿地公园", "钟宅", "五缘湾",
+    ]
+    assert line2["travel_minutes"] == [3.0] * 31
+    interchange_hints = call("api_transfer_hints", "吕厝", "xm_m1")["hints"]
+    assert any(item["id"] == "xm_m2" and not item["transfer"] for item in interchange_hints), \
+        "厦门地铁1、2号线应可在吕厝同站换乘"
+    line3 = doc["lines"][2]
+    assert line3["id"] == "xm_m3" and line3["name"] == "厦门地铁3号线"
+    assert line3["type"] == "metro" and line3["color"] == "#4DBDD1"
+    assert line3["headway_rush"] == 3 and line3["headway_normal"] == 6
+    assert line3["first_train"] == "06:00" and line3["last_train"] == "23:00"
+    assert line3["stations"] == [
+        "蔡厝", "后村", "浦边", "翔安市民公园", "鼓锣", "林前", "洪坑", "东界", "国际博览中心", "五缘湾",
+        "湖里创新园", "坂尚", "安兜", "小东山", "火炬园", "华荣路", "湖里公园", "人才中心", "体育中心",
+        "湖滨东路", "厦门火车站",
+    ]
+    assert line3["travel_minutes"] == [3.0] * 20
+    for station, line_id, other_line_id in (
+        ("火炬园", "xm_m1", "xm_m3"),
+        ("湖滨东路", "xm_m1", "xm_m3"),
+        ("五缘湾", "xm_m2", "xm_m3"),
+        ("体育中心", "xm_m2", "xm_m3"),
+    ):
+        hints = call("api_transfer_hints", station, line_id)["hints"]
+        assert any(item["id"] == other_line_id and not item["transfer"] for item in hints), \
+            f"{station} 应可同站换乘 {other_line_id}"
+    rail_hints = call("api_transfer_hints", "厦门火车站", "xm_m3")["stationSystems"]
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "厦门"
+        for item in rail_hints
+    ), "厦门火车站应提示转乘国铁厦门"
+    line4 = doc["lines"][3]
+    assert line4["id"] == "xm_m4" and line4["name"] == "厦门地铁4号线"
+    assert line4["type"] == "metro" and line4["color"] == "#E50013"
+    assert line4["headway_rush"] == 3 and line4["headway_normal"] == 6
+    assert line4["first_train"] == "06:00" and line4["last_train"] == "23:00"
+    assert line4["stations"] == [
+        "集美软件园北", "后溪", "厦门北站", "官浔", "丙洲", "城场", "洪坑", "前浯",
+    ]
+    assert line4["travel_minutes"] == [3.0] * 7
+    for station, line_id, other_line_id in (
+        ("厦门北站", "xm_m1", "xm_m4"),
+        ("洪坑", "xm_m3", "xm_m4"),
+    ):
+        hints = call("api_transfer_hints", station, line_id)["hints"]
+        assert any(item["id"] == other_line_id and not item["transfer"] for item in hints), \
+            f"{station} 应可同站换乘 {other_line_id}"
+    north_rail_hints = call("api_transfer_hints", "厦门北站", "xm_m4")["stationSystems"]
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "厦门北"
+        for item in north_rail_hints
+    ), "厦门北站应提示转乘国铁厦门北"
+    line6 = doc["lines"][4]
+    assert line6["id"] == "xm_m6" and line6["name"] == "厦门地铁6号线"
+    assert line6["type"] == "metro" and line6["color"] == "#93318E"
+    assert line6["headway_rush"] == 3 and line6["headway_normal"] == 6
+    assert line6["first_train"] == "06:00" and line6["last_train"] == "23:00"
+    assert line6["stations"] == [
+        "华侨大学", "杏林湾", "官任", "董任", "内茂", "杏滨", "碑头", "西滨", "马銮中心",
+        "鼎美", "林埭", "一农", "角美东", "角海路", "文圃路", "角美中心", "角江路",
+    ]
+    assert line6["travel_minutes"] == [3.0] * 16
+    for station, line_id, other_line_id in (
+        ("官任", "xm_m1", "xm_m6"),
+        ("马銮中心", "xm_m2", "xm_m6"),
+        ("鼎美", "xm_m2", "xm_m6"),
+    ):
+        hints = call("api_transfer_hints", station, line_id)["hints"]
+        assert any(item["id"] == other_line_id and not item["transfer"] for item in hints), \
+            f"{station} 应可同站换乘 {other_line_id}"
+    fast1 = doc["lines"][5]
+    assert fast1["id"] == "xm_bus_k1" and fast1["name"] == "厦门公交快1路"
+    assert fast1["short_name"] == "快1路" and fast1["type"] == "bus"
+    assert fast1["color"] == "#54C0FF" and fast1["system"] == "快速公交系统"
+    assert fast1["headway_rush"] == 15 and fast1["headway_normal"] == 15
+    assert fast1["first_train"] == "05:30" and fast1["last_train"] == "22:30"
+    assert fast1["stations"] == [
+        "厦门北站", "田厝", "东宅", "中科院", "产业研究院", "大学城", "华侨大学", "诚毅学院", "嘉庚体育馆",
+        "T4候机楼", "高崎机场", "县后", "双十中学", "市政务服务中心", "金山", "蔡塘", "东芳山庄", "卧龙晓城",
+        "龙山桥", "莲坂", "火车站", "金榜公园", "文灶", "二市", "斗西路", "思北", "开禾路口", "第一码头",
+    ]
+    assert len(fast1["travel_minutes"]) == 27
+    assert fast1["travel_minutes"] == [3.0] * 8 + [8.0] + [3.0] * 18
+    for station, line_id, other_line_id, transfer_station in (
+        ("华侨大学", "xm_bus_k1", "xm_m6", "华侨大学"),
+        ("双十中学", "xm_bus_k1", "xm_m3", "湖里创新园"),
+        ("蔡塘", "xm_bus_k1", "xm_m2", "蔡塘"),
+        ("莲坂", "xm_bus_k1", "xm_m1", "莲坂"),
+        ("文灶", "xm_bus_k1", "xm_m1", "文灶"),
+        ("火车站", "xm_bus_k1", "xm_m3", "厦门火车站"),
+    ):
+        hints = call("api_transfer_hints", station, line_id)["hints"]
+        assert any(
+            item["id"] == other_line_id and item["transfer"]
+            and item["transferStation"] == transfer_station
+            for item in hints
+        ), f"{station} 应提示转乘 {other_line_id} 的 {transfer_station}"
+    north_hints = call("api_transfer_hints", "厦门北站", "xm_bus_k1")
+    assert any(item["id"] == "xm_m1" and item["transfer"] for item in north_hints["hints"])
+    assert any(item["id"] == "xm_m4" and item["transfer"] for item in north_hints["hints"])
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "厦门北"
+        for item in north_hints["stationSystems"]
+    ), "厦门公交快1路厦门北站应提示换乘地铁及国铁"
+    fast2 = doc["lines"][6]
+    assert fast2["id"] == "xm_bus_k2" and fast2["name"] == "厦门公交快2路"
+    assert fast2["short_name"] == "快2路" and fast2["type"] == "bus"
+    assert fast2["color"] == "#54C0FF" and fast2["system"] == "快速公交系统"
+    assert fast2["headway_rush"] == 15 and fast2["headway_normal"] == 15
+    assert fast2["first_train"] == "06:10" and fast2["last_train"] == "22:00"
+    assert fast2["stations"] == [
+        "同安枢纽站", "城南", "第三医院", "工业集中区", "四口圳", "轻工食品园", "官浔", "滨海新城（西柯）枢纽站",
+        "潘涂", "蔡店", "美峰", "东亭", "后田", "东安", "凤林", "T4候机楼", "高崎机场", "县后", "双十中学",
+        "市政务服务中心", "金山", "蔡塘", "东芳山庄", "卧龙晓城", "龙山桥", "莲坂", "火车站", "金榜公园",
+        "文灶", "二市", "斗西路", "思北", "开禾路口", "第一码头",
+    ]
+    assert len(fast2["travel_minutes"]) == 33
+    assert fast2["travel_minutes"] == [3.0] * 14 + [8.0] + [3.0] * 18
+    guanxun_hints = call("api_transfer_hints", "官浔", "xm_bus_k2")["hints"]
+    assert any(
+        item["id"] == "xm_m4" and item["transfer"]
+        and item["transferStation"] == "官浔"
+        for item in guanxun_hints
+    ), "厦门公交快2路官浔站应提示转乘地铁官浔站"
+    fast3 = doc["lines"][7]
+    assert fast3["id"] == "xm_bus_k3" and fast3["name"] == "厦门公交快3路"
+    assert fast3["short_name"] == "快3路" and fast3["type"] == "bus"
+    assert fast3["color"] == "#54C0FF" and fast3["system"] == "快速公交系统"
+    assert fast3["headway_rush"] == 15 and fast3["headway_normal"] == 15
+    assert fast3["first_train"] == "06:10" and fast3["last_train"] == "23:00"
+    assert fast3["stations"] == [
+        "前埔枢纽站", "洪文", "东芳山庄", "卧龙晓城", "龙山桥", "莲坂", "火车站", "金榜公园", "文灶", "二市",
+        "斗西路", "思北", "开禾路口", "第一码头",
+    ]
+    assert len(fast3["travel_minutes"]) == 13
+    assert fast3["travel_minutes"] == [3.0] * 13
+    fast3_hints = call("api_transfer_hints", "火车站", "xm_bus_k3")
+    assert any(
+        item["id"] == "xm_m3" and item["transfer"]
+        and item["transferStation"] == "厦门火车站"
+        for item in fast3_hints["hints"]
+    ), "厦门公交快3路火车站应提示转乘地铁厦门火车站"
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "厦门"
+        for item in fast3_hints["stationSystems"]
+    ), "厦门公交快3路火车站应提示转乘国铁厦门"
+    fast5 = doc["lines"][8]
+    assert fast5["id"] == "xm_bus_k5" and fast5["name"] == "厦门公交快5路"
+    assert fast5["short_name"] == "快5路" and fast5["type"] == "bus"
+    assert fast5["color"] == "#54C0FF" and fast5["system"] == "快速公交系统"
+    assert fast5["headway_rush"] == 15 and fast5["headway_normal"] == 15
+    assert fast5["first_train"] == "06:10" and fast5["last_train"] == "21:20"
+    assert fast5["stations"] == [
+        "同安枢纽站", "城南", "第三医院", "工业集中区", "四口圳", "轻工食品园", "官浔", "滨海新城（西柯）枢纽站",
+        "潘涂", "蔡店", "美峰", "东亭", "后田", "东安", "凤林", "T4候机楼", "高崎机场", "县后", "双十中学",
+        "市政务服务中心", "金山", "蔡塘", "洪文", "前埔枢纽站",
+    ]
+    assert len(fast5["travel_minutes"]) == 23
+    assert fast5["travel_minutes"] == [3.0] * 14 + [8.0] + [3.0] * 8
+    fast5_hints = call("api_transfer_hints", "官浔", "xm_bus_k5")["hints"]
+    assert any(
+        item["id"] == "xm_m4" and item["transfer"]
+        and item["transferStation"] == "官浔"
+        for item in fast5_hints
+    ), "厦门公交快5路应复用快速公交系统官浔站已登记的地铁换乘"
+    fast6 = doc["lines"][9]
+    assert fast6["id"] == "xm_bus_k6" and fast6["name"] == "厦门公交快6路"
+    assert fast6["short_name"] == "快6路" and fast6["type"] == "bus"
+    assert fast6["color"] == "#54C0FF" and fast6["system"] == "快速公交系统"
+    assert fast6["headway_rush"] == 15 and fast6["headway_normal"] == 15
+    assert fast6["first_train"] == "06:10" and fast6["last_train"] == "21:20"
+    assert fast6["stations"] == [
+        "厦门北站", "田厝", "东宅", "中科院", "产业研究院", "大学城", "华侨大学", "诚毅学院", "嘉庚体育馆",
+        "T4候机楼", "高崎机场", "县后", "双十中学", "市政务服务中心", "金山", "蔡塘", "洪文", "前埔枢纽站",
+    ]
+    assert len(fast6["travel_minutes"]) == 17
+    assert fast6["travel_minutes"] == [3.0] * 8 + [8.0] + [3.0] * 8
+    fast6_north_hints = call("api_transfer_hints", "厦门北站", "xm_bus_k6")
+    assert any(item["id"] == "xm_m1" and item["transfer"] for item in fast6_north_hints["hints"])
+    assert any(item["id"] == "xm_m4" and item["transfer"] for item in fast6_north_hints["hints"])
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "厦门北"
+        for item in fast6_north_hints["stationSystems"]
+    ), "厦门公交快6路应复用厦门北站已登记的地铁与国铁换乘"
+    fast7 = doc["lines"][10]
+    assert fast7["id"] == "xm_bus_k7" and fast7["name"] == "厦门公交快7路"
+    assert fast7["short_name"] == "快7路" and fast7["type"] == "bus"
+    assert fast7["color"] == "#54C0FF" and fast7["system"] == "快速公交系统"
+    assert fast7["headway_rush"] == 15 and fast7["headway_normal"] == 15
+    assert fast7["first_train"] == "06:10" and fast7["last_train"] == "21:20"
+    assert fast7["stations"] == [
+        "厦门北站", "田厝", "东宅", "中科院", "产业研究院", "大学城", "华侨大学", "诚毅学院", "嘉庚体育馆",
+        "凤林", "东安", "后田", "东亭", "美峰", "蔡店", "潘涂", "滨海新城（西柯）枢纽站", "官浔",
+        "轻工食品园", "四口圳", "工业集中区", "第三医院", "城南", "同安枢纽站",
+    ]
+    assert len(fast7["travel_minutes"]) == 23
+    assert fast7["travel_minutes"] == [3.0] * 23
+    fast7_north_hints = call("api_transfer_hints", "厦门北站", "xm_bus_k7")
+    assert any(item["id"] == "xm_m1" and item["transfer"] for item in fast7_north_hints["hints"])
+    assert any(item["id"] == "xm_m4" and item["transfer"] for item in fast7_north_hints["hints"])
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "厦门北"
+        for item in fast7_north_hints["stationSystems"]
+    ), "厦门公交快7路应复用厦门北站已登记的地铁与国铁换乘"
+    fast8 = doc["lines"][11]
+    assert fast8["id"] == "xm_bus_k8" and fast8["name"] == "厦门公交快8路"
+    assert fast8["short_name"] == "快8路" and fast8["type"] == "bus"
+    assert fast8["color"] == "#54C0FF" and fast8["system"] == "快速公交系统"
+    assert fast8["headway_rush"] == 15 and fast8["headway_normal"] == 15
+    assert fast8["first_train"] == "07:00" and fast8["last_train"] == "19:00"
+    assert fast8["stations"] == [
+        "高崎机场", "县后", "双十中学", "市政务服务中心", "金山", "蔡塘", "东芳山庄", "卧龙晓城", "龙山桥",
+        "莲坂", "火车站", "金榜公园", "文灶", "二市", "斗西路", "思北", "开禾路口", "第一码头",
+    ]
+    assert len(fast8["travel_minutes"]) == 17
+    assert fast8["travel_minutes"] == [3.0] * 17
+    fast8_hints = call("api_transfer_hints", "火车站", "xm_bus_k8")
+    assert any(
+        item["id"] == "xm_m3" and item["transfer"]
+        and item["transferStation"] == "厦门火车站"
+        for item in fast8_hints["hints"]
+    ), "厦门公交快8路火车站应复用已登记的地铁换乘"
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "厦门"
+        for item in fast8_hints["stationSystems"]
+    ), "厦门公交快8路火车站应复用已登记的国铁换乘"
+    fast9 = doc["lines"][12]
+    assert fast9["id"] == "xm_bus_k9" and fast9["name"] == "厦门公交快9路"
+    assert fast9["short_name"] == "快9路" and fast9["type"] == "bus"
+    assert fast9["color"] == "#54C0FF" and fast9["system"] == "快速公交系统"
+    assert fast9["headway_rush"] == 15 and fast9["headway_normal"] == 15
+    assert fast9["first_train"] == "07:00" and fast9["last_train"] == "19:00"
+    assert fast9["stations"] == [
+        "高崎机场", "县后", "双十中学", "市政务服务中心", "金山", "蔡塘", "洪文", "前埔枢纽站",
+    ]
+    assert len(fast9["travel_minutes"]) == 7
+    assert fast9["travel_minutes"] == [3.0] * 7
+    fast9_hints = call("api_transfer_hints", "双十中学", "xm_bus_k9")["hints"]
+    assert any(
+        item["id"] == "xm_m3" and item["transfer"]
+        and item["transferStation"] == "湖里创新园"
+        for item in fast9_hints
+    ), "厦门公交快9路应复用双十中学已登记的地铁换乘"
+    print("[√] 厦门：地铁1—6号线及快1、快2、快3、快5、快6、快7、快8、快9路共130个去重站点，快速公交换乘正常")
+
+
+def check_hongkong() -> None:
+    """香港：验证港鐵迪士尼線的繁中站名、线路名、班距及首末班车。"""
+    doc = call("api_city_json", "香港")["city"]
+    result = call("api_validate_city", json.dumps(doc, ensure_ascii=False))
+    assert result["valid"], f"香港线路数据应通过校验：{result['errors']}"
+    assert doc["systems"] == ["地铁系统", "机场快线系统", "轻铁系统"]
+    line = doc["lines"][0]
+    assert line["id"] == "hk_m_disney"
+    assert line["name"] == "港鐵迪士尼線"
+    assert line["short_name"] == "迪士尼線"
+    assert line["type"] == "metro" and line["color"] == "#ED6EA4"
+    assert line["headway_rush"] == 10 and line["headway_normal"] == 10
+    assert line["first_train"] == "06:00" and line["last_train"] == "01:00"
+    assert line["stations"] == ["欣澳", "迪士尼"]
+    assert line["travel_minutes"] == [3.0]
+    east_rail = doc["lines"][1]
+    assert east_rail["id"] == "hk_m_eastrail"
+    assert east_rail["name"] == "港鐵東鐵線"
+    assert east_rail["short_name"] == "東鐵線"
+    assert east_rail["type"] == "metro" and east_rail["color"] == "#61B9E8"
+    assert east_rail["system"] == "地铁系统"
+    assert east_rail["headway_rush"] == 5 and east_rail["headway_normal"] == 5
+    assert east_rail["first_train"] == "06:00" and east_rail["last_train"] == "01:00"
+    assert east_rail["stations"] == [
+        "金鐘", "會展", "紅磡", "旺角東", "九龍塘", "大圍", "沙田", "火炭",
+        "大學", "大埔墟", "太和", "粉嶺", "上水", "羅湖",
+    ]
+    assert east_rail["travel_minutes"] == [3.0] * 13
+    branch = doc["lines"][2]
+    assert branch["id"] == "hk_m_eastrail_branch"
+    assert branch["name"] == "港鐵東鐵線支线" and branch["short_name"] == "東鐵線支线"
+    assert branch["type"] == "metro" and branch["color"] == "#61B9E8"
+    assert branch["system"] == "地铁系统"
+    assert branch["headway_rush"] == 5 and branch["headway_normal"] == 5
+    assert branch["first_train"] == "06:00" and branch["last_train"] == "01:00"
+    assert branch["stations"] == [
+        "金鐘", "會展", "紅磡", "旺角東", "九龍塘", "大圍", "沙田", "火炭",
+        "大學", "大埔墟", "太和", "粉嶺", "上水", "落馬洲",
+    ]
+    assert branch["travel_minutes"] == [3.0] * 13
+    city = call("api_load_city", "香港")
+    branch_hints = call("api_transfer_hints", "上水", "hk_m_eastrail_branch")["hints"]
+    assert any(
+        item["id"] == "hk_m_eastrail" and not item["transfer"]
+        for item in branch_hints
+    ), "港鐵東鐵線主线与支线应可自上水起同站换乘"
+    assert city["city"]["lineCount"] == 22 and city["city"]["stationCount"] == 161
+    island = doc["lines"][3]
+    assert island["id"] == "hk_m_island" and island["name"] == "港鐵港島線"
+    assert island["short_name"] == "港島線" and island["type"] == "metro"
+    assert island["color"] == "#0573B9" and island["system"] == "地铁系统"
+    assert island["headway_rush"] == 5 and island["headway_normal"] == 5
+    assert island["first_train"] == "06:00" and island["last_train"] == "01:00"
+    assert island["stations"] == [
+        "堅尼地城", "香港大學", "西營盤", "上環", "中環", "金鐘", "灣仔", "銅鑼灣", "天後",
+        "炮台山", "北角", "鰂魚涌", "太古", "西灣河", "筲箕灣", "杏花邨", "柴灣",
+    ]
+    assert island["travel_minutes"] == [3.0] * 16
+    island_hints = call("api_transfer_hints", "金鐘", "hk_m_island")["hints"]
+    assert any(
+        item["id"] == "hk_m_eastrail" and not item["transfer"]
+        for item in island_hints
+    ), "港鐵港島線与東鐵線应可在金鐘同站换乘"
+    kwun_tong = doc["lines"][4]
+    assert kwun_tong["id"] == "hk_m_kwuntong" and kwun_tong["name"] == "港鐵觀塘線"
+    assert kwun_tong["short_name"] == "觀塘線" and kwun_tong["type"] == "metro"
+    assert kwun_tong["color"] == "#01A037" and kwun_tong["system"] == "地铁系统"
+    assert kwun_tong["headway_rush"] == 5 and kwun_tong["headway_normal"] == 5
+    assert kwun_tong["first_train"] == "06:00" and kwun_tong["last_train"] == "01:00"
+    assert kwun_tong["stations"] == [
+        "黃埔", "何文田", "油麻地", "旺角", "太子", "石硤尾", "九龍塘", "樂富", "黃大仙",
+        "鑽石山", "彩虹", "九龍灣", "牛頭角", "觀塘", "藍田", "油塘", "調景嶺",
+    ]
+    assert kwun_tong["travel_minutes"] == [3.0] * 16
+    kwun_tong_hints = call("api_transfer_hints", "九龍塘", "hk_m_kwuntong")["hints"]
+    assert any(
+        item["id"] == "hk_m_eastrail" and not item["transfer"]
+        for item in kwun_tong_hints
+    ), "港鐵觀塘線与東鐵線应可在九龍塘同站换乘"
+    south_island = doc["lines"][5]
+    assert south_island["id"] == "hk_m_southisland" and south_island["name"] == "港鐵南港島線"
+    assert south_island["short_name"] == "南港島線" and south_island["type"] == "metro"
+    assert south_island["color"] == "#CECE02" and south_island["system"] == "地铁系统"
+    assert south_island["headway_rush"] == 5 and south_island["headway_normal"] == 5
+    assert south_island["first_train"] == "06:00" and south_island["last_train"] == "01:00"
+    assert south_island["stations"] == ["金鐘", "海洋公園", "黃竹坑", "利東", "海怡半島"]
+    assert south_island["travel_minutes"] == [3.0] * 4
+    south_island_hints = call("api_transfer_hints", "金鐘", "hk_m_southisland")["hints"]
+    assert any(
+        item["id"] == "hk_m_island" and not item["transfer"]
+        for item in south_island_hints
+    ), "港鐵南港島線应可在金鐘换乘港島線"
+    assert any(
+        item["id"] == "hk_m_eastrail" and not item["transfer"]
+        for item in south_island_hints
+    ), "港鐵南港島線应可在金鐘换乘東鐵線"
+    tko = doc["lines"][6]
+    assert tko["id"] == "hk_m_tseung_kwan_o" and tko["name"] == "港鐵將軍澳線"
+    assert tko["short_name"] == "將軍澳線" and tko["type"] == "metro"
+    assert tko["color"] == "#823F91" and tko["system"] == "地铁系统"
+    assert tko["headway_rush"] == 5 and tko["headway_normal"] == 5
+    assert tko["first_train"] == "06:00" and tko["last_train"] == "01:00"
+    assert tko["stations"] == ["北角", "鰂魚涌", "油塘", "調景嶺", "將軍澳", "坑口", "寶琳"]
+    assert tko["travel_minutes"] == [3.0] * 6
+    tko_branch = doc["lines"][7]
+    assert tko_branch["id"] == "hk_m_tseung_kwan_o_branch"
+    assert tko_branch["name"] == "港鐵將軍澳線支线"
+    assert tko_branch["short_name"] == "將軍澳線支线" and tko_branch["type"] == "metro"
+    assert tko_branch["color"] == "#823F91" and tko_branch["system"] == "地铁系统"
+    assert tko_branch["headway_rush"] == 5 and tko_branch["headway_normal"] == 5
+    assert tko_branch["stations"] == ["北角", "鰂魚涌", "油塘", "調景嶺", "將軍澳", "康城"]
+    assert tko_branch["travel_minutes"] == [3.0] * 5
+    tko_branch_hints = call("api_transfer_hints", "將軍澳", "hk_m_tseung_kwan_o_branch")["hints"]
+    assert any(
+        item["id"] == "hk_m_tseung_kwan_o" and not item["transfer"]
+        for item in tko_branch_hints
+    ), "港鐵將軍澳線主线与支线应可在將軍澳同站换乘"
+    tsuen_wan = doc["lines"][8]
+    assert tsuen_wan["id"] == "hk_m_tsuen_wan" and tsuen_wan["name"] == "港鐵荃灣線"
+    assert tsuen_wan["short_name"] == "荃灣線" and tsuen_wan["type"] == "metro"
+    assert tsuen_wan["color"] == "#DF0C13" and tsuen_wan["system"] == "地铁系统"
+    assert tsuen_wan["headway_rush"] == 5 and tsuen_wan["headway_normal"] == 5
+    assert tsuen_wan["first_train"] == "06:00" and tsuen_wan["last_train"] == "01:00"
+    assert tsuen_wan["stations"] == [
+        "中環", "金鐘", "尖沙咀", "佐敦", "油麻地", "旺角", "太子", "深水埗",
+        "長沙灣", "荔枝角", "美孚", "荔景", "葵芳", "葵興", "大窩口", "荃灣",
+    ]
+    assert tsuen_wan["travel_minutes"] == [3.0] * 15
+    tsuen_wan_hints = call("api_transfer_hints", "油麻地", "hk_m_tsuen_wan")["hints"]
+    assert any(
+        item["id"] == "hk_m_kwuntong" and not item["transfer"]
+        for item in tsuen_wan_hints
+    ), "港鐵荃灣線与觀塘線应可在油麻地同站换乘"
+    tuen_ma = doc["lines"][9]
+    assert tuen_ma["id"] == "hk_m_tuen_ma" and tuen_ma["name"] == "港鐵屯馬線"
+    assert tuen_ma["short_name"] == "屯馬線" and tuen_ma["type"] == "metro"
+    assert tuen_ma["color"] == "#923206" and tuen_ma["system"] == "地铁系统"
+    assert tuen_ma["headway_rush"] == 5 and tuen_ma["headway_normal"] == 5
+    assert tuen_ma["first_train"] == "06:00" and tuen_ma["last_train"] == "01:00"
+    assert tuen_ma["stations"] == [
+        "屯門", "兆康", "天水圍", "朗屏", "元朗", "錦上路", "荃灣西", "美孚", "南昌",
+        "柯士甸", "尖東", "紅磡", "何文田", "土瓜灣", "宋皇台", "啓德", "鑽石山", "顯徑",
+        "大圍", "車公廟", "沙田圍", "第一城", "石門", "大水坑", "恆安", "馬鞍山", "烏溪沙",
+    ]
+    assert tuen_ma["travel_minutes"] == [3.0] * 26
+    for station, other_line_id in (
+        ("美孚", "hk_m_tsuen_wan"),
+        ("紅磡", "hk_m_eastrail"),
+        ("何文田", "hk_m_kwuntong"),
+        ("鑽石山", "hk_m_kwuntong"),
+        ("大圍", "hk_m_eastrail"),
+    ):
+        hints = call("api_transfer_hints", station, "hk_m_tuen_ma")["hints"]
+        assert any(item["id"] == other_line_id and not item["transfer"] for item in hints), \
+            f"港鐵屯馬線应可在{station}同站换乘{other_line_id}"
+    tung_chung = doc["lines"][10]
+    assert tung_chung["id"] == "hk_m_tung_chung" and tung_chung["name"] == "港鐵東涌線"
+    assert tung_chung["short_name"] == "東涌線" and tung_chung["type"] == "metro"
+    assert tung_chung["color"] == "#F39633" and tung_chung["system"] == "地铁系统"
+    assert tung_chung["headway_rush"] == 5 and tung_chung["headway_normal"] == 5
+    assert tung_chung["first_train"] == "06:00" and tung_chung["last_train"] == "01:00"
+    assert tung_chung["stations"] == ["香港", "九龍", "奧運", "南昌", "荔景", "青衣", "欣澳", "東涌"]
+    assert tung_chung["travel_minutes"] == [3.0] * 7
+    for station, other_line_id in (
+        ("南昌", "hk_m_tuen_ma"),
+        ("荔景", "hk_m_tsuen_wan"),
+        ("欣澳", "hk_m_disney"),
+    ):
+        hints = call("api_transfer_hints", station, "hk_m_tung_chung")["hints"]
+        assert any(item["id"] == other_line_id and not item["transfer"] for item in hints), \
+            f"港鐵東涌線应可在{station}同站换乘{other_line_id}"
+    assert doc["aliases"] == [["香港", "中環"], ["尖沙咀", "尖東"]], \
+        "香港应声明香港↔中環、尖沙咀↔尖東两组同站异名"
+    for station, line_id, other_line_id in (
+        ("中環", "hk_m_tsuen_wan", "hk_m_tung_chung"),
+        ("尖沙咀", "hk_m_tsuen_wan", "hk_m_tuen_ma"),
+    ):
+        hints = call("api_transfer_hints", station, line_id)["hints"]
+        assert any(item["id"] == other_line_id and not item["transfer"] for item in hints), \
+            f"{station}应通过同站异名与其他线路同站换乘"
+    for station, line_id in (("九龍", "hk_m_tung_chung"), ("柯士甸", "hk_m_tuen_ma")):
+        systems = call("api_transfer_hints", station, line_id)["stationSystems"]
+        assert any(
+            item["system"] == "国家铁路系统" and item["station"] == "香港西九龙"
+            for item in systems
+        ), f"{station}应提示转乘国铁香港西九龙"
+    airport_express = doc["lines"][11]
+    assert airport_express["id"] == "hk_airport_express"
+    assert airport_express["name"] == "港鐵機場快線"
+    assert airport_express["short_name"] == "機場快線" and airport_express["type"] == "metro"
+    assert airport_express["color"] == "#0E8A8F"
+    assert airport_express["system"] == "机场快线系统"
+    assert airport_express["headway_rush"] == 10 and airport_express["headway_normal"] == 10
+    assert airport_express["first_train"] == "05:50" and airport_express["last_train"] == "00:50"
+    assert airport_express["stations"] == ["香港", "九龍", "青衣", "機場", "博覽館"]
+    assert airport_express["travel_minutes"] == [3.0] * 4
+    for station in ("香港", "九龍", "青衣"):
+        hints = call("api_transfer_hints", station, "hk_airport_express")["hints"]
+        assert any(
+            item["id"] == "hk_m_tung_chung" and item["transfer"]
+            and item["transferStation"] == station
+            for item in hints
+        ), f"港鐵機場快線{station}应可转乘地铁系统同站"
+    lrt = doc["lines"][12]
+    assert lrt["id"] == "hk_lrt_505" and lrt["name"] == "香港輕鐵505"
+    assert lrt["short_name"] == "輕鐵505" and lrt["type"] == "tram"
+    assert lrt["color"] == "#C5242B" and lrt["system"] == "轻铁系统"
+    assert lrt["stations"] == [
+        "三聖", "兆麟", "安定", "市中心", "屯門", "建安", "山景（南）", "山景（北）", "鳴琴",
+        "石排", "新圍", "良景", "田景", "建生", "青松", "麒麟", "兆康",
+    ]
+    assert lrt["travel_minutes"] == [3.0] * 16
+    assert lrt["direction_stops"]["兆康方向"] == [
+        "三聖", "兆麟", "安定", "市中心", "屯門", "建安", "山景（南）", "山景（北）",
+        "石排", "新圍", "良景", "田景", "建生", "青松", "麒麟", "兆康",
+    ]
+    assert lrt["direction_stops"]["三聖方向"] == [
+        "兆康", "青松", "建生", "田景", "良景", "新圍", "石排", "鳴琴",
+        "建安", "屯門", "市中心", "安定", "兆麟", "三聖",
+    ], "香港輕鐵505上下行分离：兆康方向经山景、三聖方向经鳴琴"
+    northeast = call("api_reachable", "hk_lrt_505", "兆康方向", "三聖")["stations"]
+    assert "山景（南）" in northeast and "鳴琴" not in northeast, \
+        "香港輕鐵505兆康方向不应停靠鳴琴"
+    southwest = call("api_reachable", "hk_lrt_505", "三聖方向", "兆康")["stations"]
+    assert "鳴琴" in southwest and "山景（南）" not in southwest, \
+        "香港輕鐵505三聖方向不应停靠山景（南）"
+    for station in ("屯門", "兆康"):
+        hints = call("api_transfer_hints", station, "hk_lrt_505")["hints"]
+        assert any(
+            item["id"] == "hk_m_tuen_ma" and item["transfer"]
+            and item["transferStation"] == station
+            for item in hints
+        ), f"香港輕鐵505{station}应可转乘屯馬線同站"
+    lrt507 = doc["lines"][13]
+    assert lrt507["id"] == "hk_lrt_507" and lrt507["name"] == "香港輕鐵507"
+    assert lrt507["short_name"] == "輕鐵507" and lrt507["type"] == "tram"
+    assert lrt507["color"] == "#009949" and lrt507["system"] == "轻铁系统"
+    assert lrt507["stations"] == [
+        "屯門碼頭", "兆禧", "屯門泳池", "豐景園", "兆麟", "安定", "市中心", "屯門",
+        "河田", "蔡意橋", "大興（南）", "大興（北）", "新圍", "良景", "田景",
+    ]
+    assert lrt507["travel_minutes"] == [3.0] * 14
+    assert "direction_stops" not in lrt507, "香港輕鐵507上下行停靠站一致"
+    lrt507_hints = call("api_transfer_hints", "屯門", "hk_lrt_507")["hints"]
+    assert any(
+        item["id"] == "hk_m_tuen_ma" and item["transfer"]
+        and item["transferStation"] == "屯門"
+        for item in lrt507_hints
+    ), "香港輕鐵507应可在屯門转乘屯馬線"
+    for lrt_line_id in ("hk_lrt_505", "hk_lrt_507", "hk_lrt_610", "hk_lrt_614", "hk_lrt_614p",
+                      "hk_lrt_615", "hk_lrt_615p",
+                      "hk_lrt_705", "hk_lrt_751",
+                      "hk_lrt_761p"):
+        detail = call("api_line", lrt_line_id)["line"]
+        assert detail["headwayText"] == "15分钟一班", \
+            f"{detail['name']}班距应为15分钟，实际 {detail['headwayText']}"
+    lrt610 = doc["lines"][14]
+    assert lrt610["id"] == "hk_lrt_610" and lrt610["name"] == "香港輕鐵610"
+    assert lrt610["short_name"] == "輕鐵610" and lrt610["type"] == "tram"
+    assert lrt610["color"] == "#411D1A" and lrt610["system"] == "轻铁系统"
+    assert lrt610["headway_rush"] == 15 and lrt610["headway_normal"] == 15
+    assert lrt610["stations"] == [
+        "屯門碼頭", "美樂", "蝴蝶", "輕鐵車廠", "龍門", "青山村", "青雲", "鳴琴", "石排",
+        "大興（北）", "大興（南）", "銀圍", "澤豐", "屯門醫院", "兆康", "藍地", "泥圍",
+        "鐘屋村", "洪水橋", "塘坊村", "屏山", "水邊圍", "豐年路", "康樂路", "大棠路", "元朗",
+    ]
+    assert lrt610["travel_minutes"] == [3.0] * 25
+    lrt610_hints = call("api_transfer_hints", "元朗", "hk_lrt_610")["hints"]
+    assert any(
+        item["id"] == "hk_m_tuen_ma" and item["transfer"]
+        and item["transferStation"] == "元朗"
+        for item in lrt610_hints
+    ), "香港輕鐵610应可在元朗转乘屯馬線"
+    lrt614 = doc["lines"][15]
+    assert lrt614["id"] == "hk_lrt_614" and lrt614["name"] == "香港輕鐵614"
+    assert lrt614["short_name"] == "輕鐵614" and lrt614["type"] == "tram"
+    assert lrt614["color"] == "#00B8E0" and lrt614["system"] == "轻铁系统"
+    assert lrt614["headway_rush"] == 15 and lrt614["headway_normal"] == 15
+    assert lrt614["stations"] == [
+        "屯門碼頭", "兆禧", "屯門泳池", "豐景園", "兆麟", "安定", "市中心", "杯渡",
+        "何福堂", "新墟", "景峰", "鳳地", "兆康", "藍地", "泥圍", "鐘屋村",
+        "洪水橋", "塘坊村", "屏山", "水邊圍", "豐年路", "康樂路", "大棠路", "元朗",
+    ]
+    assert lrt614["travel_minutes"] == [3.0] * 23
+    lrt614p = doc["lines"][16]
+    assert lrt614p["id"] == "hk_lrt_614p" and lrt614p["name"] == "香港輕鐵614P"
+    assert lrt614p["short_name"] == "輕鐵614P" and lrt614p["type"] == "tram"
+    assert lrt614p["color"] == "#E77D84" and lrt614p["system"] == "轻铁系统"
+    assert lrt614p["headway_rush"] == 15 and lrt614p["headway_normal"] == 15
+    assert lrt614p["stations"] == [
+        "屯門碼頭", "兆禧", "屯門泳池", "豐景園", "兆麟", "安定", "市中心",
+        "杯渡", "何福堂", "新墟", "景峰", "鳳地", "兆康",
+    ]
+    assert lrt614p["travel_minutes"] == [3.0] * 12
+    lrt615 = doc["lines"][17]
+    assert lrt615["id"] == "hk_lrt_615" and lrt615["name"] == "香港輕鐵615"
+    assert lrt615["short_name"] == "輕鐵615" and lrt615["type"] == "tram"
+    assert lrt615["color"] == "#FFDA1B" and lrt615["system"] == "轻铁系统"
+    assert lrt615["headway_rush"] == 15 and lrt615["headway_normal"] == 15
+    assert lrt615["stations"] == [
+        "屯門碼頭", "美樂", "蝴蝶", "輕鐵車廠", "龍門", "青山村", "青雲", "鳴琴", "石排",
+        "新圍", "良景", "田景", "建生", "青松", "兆康", "藍地", "泥圍", "鐘屋村",
+        "洪水橋", "塘坊村", "屏山", "水邊圍", "豐年路", "康樂路", "大棠路", "元朗",
+    ]
+    assert lrt615["travel_minutes"] == [3.0] * 25
+    lrt615p = doc["lines"][18]
+    assert lrt615p["id"] == "hk_lrt_615p" and lrt615p["name"] == "香港輕鐵615P"
+    assert lrt615p["short_name"] == "輕鐵615P" and lrt615p["type"] == "tram"
+    assert lrt615p["color"] == "#005B73" and lrt615p["system"] == "轻铁系统"
+    assert lrt615p["headway_rush"] == 15 and lrt615p["headway_normal"] == 15
+    assert lrt615p["stations"] == [
+        "屯門碼頭", "美樂", "蝴蝶", "輕鐵車廠", "龍門", "青山村", "青雲", "鳴琴",
+        "石排", "新圍", "良景", "田景", "建生", "青松", "麒麟", "兆康",
+    ]
+    assert lrt615p["travel_minutes"] == [3.0] * 15
+    lrt705 = doc["lines"][19]
+    assert lrt705["id"] == "hk_lrt_705" and lrt705["name"] == "香港輕鐵705"
+    assert lrt705["short_name"] == "輕鐵705" and lrt705["type"] == "tram"
+    assert lrt705["color"] == "#6CB644" and lrt705["system"] == "轻铁系统"
+    assert lrt705["ring"] is True and lrt705["headway_rush"] == 15
+    assert lrt705["directions"] == [{"label": "单向环行", "terminal": None, "reverse": False}]
+    assert lrt705["stations"] == [
+        "天水圍", "天慈", "天湖", "銀座", "天榮", "天悅", "天秀", "濕地公園",
+        "天恆", "天逸", "天富", "頌富", "天瑞", "樂湖", "天耀", "天水圍",
+    ]
+    assert lrt705["travel_minutes"] == [3.0] * 15
+    lrt705_reachable = call("api_reachable", "hk_lrt_705", "单向环行", "天水圍")["stations"]
+    assert "天慈" in lrt705_reachable and "天耀" in lrt705_reachable
+    assert "天水圍" not in lrt705_reachable, "单向环行可达站不应包含起点自身"
+    lrt705_hints = call("api_transfer_hints", "天水圍", "hk_lrt_705")["hints"]
+    assert any(
+        item["id"] == "hk_m_tuen_ma" and item["transfer"]
+        and item["transferStation"] == "天水圍"
+        for item in lrt705_hints
+    ), "香港輕鐵705应可在天水圍转乘屯馬線"
+    lrt751 = doc["lines"][20]
+    assert lrt751["id"] == "hk_lrt_751" and lrt751["name"] == "香港輕鐵751"
+    assert lrt751["short_name"] == "輕鐵751" and lrt751["type"] == "tram"
+    assert lrt751["color"] == "#E7792B" and lrt751["system"] == "轻铁系统"
+    assert lrt751["headway_rush"] == 15 and lrt751["headway_normal"] == 15
+    assert lrt751["stations"] == [
+        "友愛", "安定", "市中心", "屯門", "河田", "蔡意橋", "澤豐", "屯門醫院", "兆康",
+        "藍地", "泥圍", "鐘屋村", "洪水橋", "坑尾村", "天水圍", "天慈", "天湖", "銀座",
+        "天榮", "翠湖", "頌富", "天富", "天逸",
+    ]
+    assert lrt751["travel_minutes"] == [3.0] * 22
+    assert lrt751["direction_stops"]["天逸方向"] == lrt751["stations"]
+    assert lrt751["direction_stops"]["友愛方向"] == [
+        "天逸", "天富", "頌富", "翠湖", "天榮", "銀座", "天湖", "天慈", "天水圍",
+        "坑尾村", "洪水橋", "鐘屋村", "泥圍", "藍地", "兆康", "屯門醫院", "澤豐",
+        "蔡意橋", "河田", "屯門", "市中心", "友愛",
+    ], "香港輕鐵751安定站仅天逸方向停靠"
+    towards_tin_yat = call("api_reachable", "hk_lrt_751", "天逸方向", "友愛")["stations"]
+    assert "安定" in towards_tin_yat, "天逸方向应停靠安定"
+    towards_yau_oi = call("api_reachable", "hk_lrt_751", "友愛方向", "天逸")["stations"]
+    assert "安定" not in towards_yau_oi, "友愛方向不应停靠安定"
+    lrt761p = doc["lines"][21]
+    assert lrt761p["id"] == "hk_lrt_761p" and lrt761p["name"] == "香港輕鐵761P"
+    assert lrt761p["short_name"] == "輕鐵761P" and lrt761p["type"] == "tram"
+    assert lrt761p["color"] == "#602A7A" and lrt761p["system"] == "轻铁系统"
+    assert lrt761p["headway_rush"] == 15 and lrt761p["headway_normal"] == 15
+    assert lrt761p["stations"] == [
+        "天逸", "天富", "頌富", "天瑞", "樂湖", "天耀", "坑尾村", "塘坊村",
+        "屏山", "水邊圍", "豐年路", "康樂路", "大棠路", "元朗",
+    ]
+    assert lrt761p["travel_minutes"] == [3.0] * 13
+    lrt761p_hints = call("api_transfer_hints", "元朗", "hk_lrt_761p")["hints"]
+    assert any(
+        item["id"] == "hk_m_tuen_ma" and item["transfer"]
+        and item["transferStation"] == "元朗"
+        for item in lrt761p_hints
+    ), "香港輕鐵761P应可在元朗转乘屯馬線"
+    print("[√] 香港：地铁11条、机场快线、轻铁10条共161个去重站点，上下行分离与环行正常")
+
+
+def check_shaoxing() -> None:
+    """绍兴：验证地铁线路、铁路换乘与杭州同城共站。"""
+    doc = call("api_city_json", "绍兴")["city"]
+    assert doc["systems"] == ["地铁系统", "城际系统"]
+    line = doc["lines"][0]
+    assert line["id"] == "sx_m1" and line["name"] == "绍兴地铁1号线"
+    assert line["type"] == "metro" and line["color"] == "#C42D3C"
+    assert line["headway_rush"] == 4 and line["headway_normal"] == 8
+    assert line["first_train"] == "06:00" and line["last_train"] == "22:30"
+    assert line["stations"] == [
+        "芳泉", "栖湖", "南池", "劳家葑", "凤凰山", "城南大道", "鲁迅故里", "城市广场", "火车站",
+        "大滩", "凤林", "梅山广场", "奥体中心", "黄酒小镇", "镜水路", "瓜渚湖", "明珠广场",
+        "中国轻纺城", "越州大道", "鉴水路", "临杭大道", "西沙路", "钱清", "前梅", "杨汛桥",
+        "衙前", "姑娘桥",
+    ]
+    assert line["travel_minutes"] == [3.0] * 26
+    branch = doc["lines"][1]
+    assert branch["id"] == "sx_m1_branch"
+    assert branch["name"] == "绍兴地铁1号线支线"
+    assert branch["type"] == "metro" and branch["color"] == "#C42D3C"
+    assert branch["headway_rush"] == 4 and branch["headway_normal"] == 8
+    assert branch["first_train"] == "06:00" and branch["last_train"] == "22:30"
+    assert branch["stations"] == [
+        "黄酒小镇", "绍兴一中", "湖西", "大庆寺", "绍兴北站", "会展中心",
+    ]
+    assert branch["travel_minutes"] == [3.0] * 5
+    city = call("api_load_city", "绍兴")
+    assert city["city"]["lineCount"] == 4 and city["city"]["stationCount"] == 47
+    assert city["city"]["throughServiceIds"] == [], "绍兴地铁线路不应配置贯通运营"
+    branch_interchange = call(
+        "api_transfer_hints", "黄酒小镇", "sx_m1_branch"
+    )["hints"]
+    assert any(
+        item["id"] == "sx_m1" and item["boardStation"] == "黄酒小镇"
+        for item in branch_interchange
+    ), "绍兴地铁1号线和独立支线应可在黄酒小镇换乘"
+    line_2 = doc["lines"][2]
+    assert line_2["id"] == "sx_m2" and line_2["name"] == "绍兴地铁2号线"
+    assert line_2["type"] == "metro" and line_2["color"] == "#3C77B5"
+    assert line_2["headway_rush"] == 4 and line_2["headway_normal"] == 8
+    assert line_2["first_train"] == "06:00" and line_2["last_train"] == "22:30"
+    assert line_2["stations"] == [
+        "人民医院总院", "梅山广场", "后墅路", "袍谷", "袍中路", "洋泾湖", "恂南", "豆姜", "檀渎",
+    ]
+    assert line_2["travel_minutes"] == [3.0] * 8
+    line_2_interchange = call(
+        "api_transfer_hints", "梅山广场", "sx_m2"
+    )["hints"]
+    assert any(
+        item["id"] == "sx_m1" and item["boardStation"] == "梅山广场"
+        for item in line_2_interchange
+    ), "绍兴地铁1、2号线应可在梅山广场换乘"
+    intercity = doc["lines"][3]
+    assert intercity["id"] == "hs_intercity"
+    assert intercity["name"] == intercity["short_name"] == "绍兴轨道交通城际线"
+    assert intercity["type"] == "suburban"
+    assert intercity["color"] == "#000000" and intercity["color2"] == "#FFFFFF"
+    assert intercity["stations"] == [
+        "宁波", "余姚", "上虞", "迪荡", "绍兴", "柯桥", "钱清", "杭州南",
+    ]
+    assert intercity["travel_minutes"] == [3.0] * 7
+    hangzhou_doc = call("api_city_json", "杭州")["city"]
+    assert intercity == hangzhou_doc["lines"][19], "两份城市文件应复用完全一致的城际线路定义"
+    shaoxing_intercity_hints = call(
+        "api_transfer_hints", "火车站", "sx_m1"
+    )["hints"]
+    assert any(
+        item["id"] == "hs_intercity" and item["transferStation"] == "绍兴"
+        for item in shaoxing_intercity_hints
+    ), "绍兴火车站应提示换乘绍兴轨道交通城际线"
+    rail_hints = call(
+        "api_transfer_hints", "绍兴北站", "sx_m1_branch"
+    )["stationSystems"]
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "绍兴北"
+        for item in rail_hints
+    ), "绍兴地铁绍兴北站应提示转乘国铁绍兴北站"
+
+    combined = call("api_load_city", "杭州-绍兴")
+    assert combined["city"]["combined"] and combined["city"]["parts"] == ["杭州", "绍兴"]
+    assert combined["city"]["lineCount"] == 23
+    assert sum(line["id"] == "hs_intercity" for line in combined["lines"]) == 1
+    hangzhou_intercity_hints = call(
+        "api_transfer_hints", "火车南站", "hz_m5"
+    )["hints"]
+    assert any(
+        item["id"] == "hs_intercity" and item["transferStation"] == "杭州南"
+        for item in hangzhou_intercity_hints
+    ), "杭州-绍兴组合应保留火车南站至城际线杭州南站的换乘"
+    assert {line["id"]: line["cityName"] for line in combined["lines"]}["sx_m1"] == "绍兴"
+    interchange_hints = call("api_transfer_hints", "姑娘桥", "sx_m1")["hints"]
+    assert any(
+        item["id"] == "hz_m5" and item["boardStation"] == "姑娘桥"
+        for item in interchange_hints
+    ), "杭州-绍兴组合应可在姑娘桥换乘杭州地铁"
+    print("[√] 绍兴：地铁1、2号线及独立支线、国铁与杭州-绍兴换乘正常")
+
+
 def check_luoyang() -> None:
     """洛阳：1／2 号线在解放路同站换乘，洛阳火车站 / 龙门高铁站可转乘国家铁路。"""
     doc = call("api_city_json", "洛阳")["city"]
@@ -738,19 +2377,125 @@ def check_luoyang() -> None:
     print("[√] 洛阳：2 条地铁线路、33 站，解放路同站换乘，2 站可转乘国家铁路")
 
 
+def check_xuzhou() -> None:
+    """徐州地铁1／2／3／6号线：验证线路参数、全程行驶、同站换乘及国铁转乘。"""
+    doc = call("api_city_json", "徐州")["city"]
+    check = call("api_validate_city", json.dumps(doc, ensure_ascii=False))
+    assert check["valid"], f"徐州线路数据应通过校验：{check['errors']}"
+    assert doc["systems"] == ["徐州地铁系统"], "徐州应登记一个地铁系统"
+    city = call("api_load_city", "徐州")
+    assert city["city"]["lineCount"] == 4, "徐州应有四条地铁线路"
+    lines = {line["id"]: line for line in city["lines"]}
+    line1 = lines["xz_m1"]
+    line2 = lines["xz_m2"]
+    line3 = lines["xz_m3"]
+    line6 = lines["xz_m6"]
+    assert line1["name"] == "徐州地铁1号线"
+    assert line2["name"] == "徐州地铁2号线"
+    assert line3["name"] == "徐州地铁3号线"
+    assert line6["name"] == "徐州地铁6号线"
+    assert all(line["type"] == "metro" and line["system"] == "徐州地铁系统" for line in lines.values())
+    assert line1["color"] == "#9E3840" and line1["stationCount"] == 18
+    assert line2["color"] == "#F58220" and line2["stationCount"] == 20
+    assert line3["color"] == "#0095D9" and line3["stationCount"] == 22
+    assert line6["color"] == "#5D3B7A" and line6["stationCount"] == 16
+    assert doc["lines"][0]["stations"] == [
+        "路窝", "杏山子", "韩山", "工农路", "人民广场", "苏堤路", "徐医附院", "彭城广场",
+        "民主北路", "徐州火车站", "子房山", "铜山路", "黄山垅", "庆丰路", "医科大学",
+        "乔家湖", "金龙湖", "徐州东站",
+    ], "徐州地铁1号线站序应与提供的清单一致"
+    assert doc["lines"][1]["stations"] == [
+        "客运北站", "李沃", "九里山", "奔腾大道", "九龙湖", "庆云桥", "彭城广场", "户部山",
+        "师大云龙校区", "中心医院", "淮塔", "科技城", "七里沟", "百果园", "拖龙山", "大龙湖",
+        "市行政中心", "汉源大道", "新元大道", "新城区东",
+    ], "徐州地铁2号线站序应与提供的清单一致"
+    assert doc["lines"][2]["stations"] == [
+        "振兴大道", "蟠桃", "经贸学校", "金山桥", "杨圧", "下淀", "白云山", "徐州火车站",
+        "天桥", "和平大桥", "淮塔", "矿大文昌校区", "南三环路", "翟山", "师范大学",
+        "玉泉河", "无名山公园", "浦江路", "焦山", "钱江路", "高新区南", "银山",
+    ], "徐州地铁3号线站序应与提供的清单一致"
+    assert doc["lines"][3]["stations"] == [
+        "铜山中医院", "玉泉河", "高家营", "驿城", "检测园", "塘坊", "市中医院", "迎宾大道",
+        "丽水路", "市行政中心", "一中南", "奥体中心", "博览中心", "赵武", "大湖", "徐州东站",
+    ], "徐州地铁6号线站序应与提供的清单一致"
+    for line in (line1, line2, line3, line6):
+        assert line["headwayText"] == "高峰4分钟一班 / 平峰9分钟一班"
+        assert line["firstTrain"] == "06:00" and line["lastTrain"] == "23:00"
+    assert line1["directions"] == ["徐州东站方向", "路窝方向"]
+    assert line2["directions"] == ["新城区东方向", "客运北站方向"]
+    assert line3["directions"] == ["银山方向", "振兴大道方向"]
+    assert line6["directions"] == ["徐州东站方向", "铜山中医院方向"]
+    assert len(doc["lines"][0]["travel_minutes"]) == 17
+    assert len(doc["lines"][1]["travel_minutes"]) == 19
+    assert len(doc["lines"][2]["travel_minutes"]) == 21
+    assert len(doc["lines"][3]["travel_minutes"]) == 15
+    assert all(minutes == 3.0 for line in doc["lines"] for minutes in line["travel_minutes"])
+
+    for line_id, direction, start, end, stop_count in (
+        ("xz_m1", "徐州东站方向", "路窝", "徐州东站", 17),
+        ("xz_m2", "新城区东方向", "客运北站", "新城区东", 19),
+        ("xz_m3", "银山方向", "振兴大道", "银山", 21),
+        ("xz_m6", "徐州东站方向", "铜山中医院", "徐州东站", 15),
+    ):
+        result = call("api_evaluate", json.dumps({
+            "city": "徐州",
+            "steps": [{
+                "line_id": line_id, "direction_label": direction,
+                "from_station": start, "to_station": end, "manual": False,
+            }],
+        }, ensure_ascii=False))
+        assert result["failedStep"] is None, f"{line_id} 全程应可计算：{result.get('error')}"
+        assert result["segments"][0]["stopCount"] == stop_count
+
+    hints = {hint["id"]: hint for hint in call("api_transfer_hints", "彭城广场", "xz_m1")["hints"]}
+    assert "xz_m2" in hints and hints["xz_m2"]["transfer"] is False, \
+        "彭城广场应支持徐州地铁1／2号线同站换乘"
+    station_hints = {
+        hint["id"]: hint
+        for hint in call("api_transfer_hints", "徐州火车站", "xz_m1")["hints"]
+    }
+    assert "xz_m3" in station_hints and station_hints["xz_m3"]["transfer"] is False, \
+        "徐州火车站应支持徐州地铁1／3号线同站换乘"
+    station_hints = {
+        hint["id"]
+        for hint in call("api_transfer_hints", "淮塔", "xz_m2")["hints"]
+    }
+    assert "xz_m3" in station_hints, "淮塔应支持徐州地铁2／3号线同站换乘"
+    for station, source_line in (
+        ("玉泉河", "xz_m3"),
+        ("市行政中心", "xz_m2"),
+        ("徐州东站", "xz_m1"),
+    ):
+        station_hints = {
+            hint["id"]
+            for hint in call("api_transfer_hints", station, source_line)["hints"]
+        }
+        assert "xz_m6" in station_hints, f"{station} 应支持徐州地铁6号线换乘"
+
+    for station, rail_station in (("徐州火车站", "徐州"), ("徐州东站", "徐州东")):
+        systems = {
+            item["system"]: item for item in call("api_transfer_hints", station, "")["stationSystems"]
+        }
+        assert systems["国家铁路系统"]["station"] == rail_station, \
+            f"{station} 应提示转乘国家铁路 {rail_station}"
+    print("[√] 徐州：4 条地铁线路、76 站，6 号线可换乘 1／2／3 号线，2 站可转乘国家铁路")
+
+
 def check_changzhou() -> None:
     """常州：1／2 号线在文化宫同站换乘，三处轨道车站可转乘国家铁路；
     B1／B10／B11／B12／B13／B15／B18／B22／B23 快速公交可转乘地铁与国铁，
-    B2／B10／B11／B12／B13／B15／B18／B22／B23 快速公交上下行分离。"""
+    B2／B10／B11／B12／B13／B15／B18／B22／B23 快速公交上下行分离，
+    并包含 H1／H2、H3／H4 两组单向环行公交。"""
     doc = call("api_city_json", "常州")["city"]
     check = call("api_validate_city", json.dumps(doc, ensure_ascii=False))
     assert check["valid"], f"常州线路数据应通过校验：{check['errors']}"
     assert doc["systems"] == ["常州地铁系统", "常州快速公交系统"], "常州应按轨道—公交排列系统"
     city = call("api_load_city", "常州")
-    assert city["city"]["lineCount"] == 12, "常州应有两条地铁线路与十条快速公交线路"
+    assert city["city"]["lineCount"] == 16, "常州应有两条地铁线路、十条快速公交线路与 H1—H4"
     assert [line["id"] for line in city["lines"]] == [
         "cz_m1", "cz_m2", "cz_bus_b1", "cz_bus_b2", "cz_bus_b10", "cz_bus_b11",
         "cz_bus_b12", "cz_bus_b13", "cz_bus_b15", "cz_bus_b18", "cz_bus_b22", "cz_bus_b23",
+        "cz_bus_h1", "cz_bus_h2", "cz_bus_h3", "cz_bus_h4",
     ]
     lines = {line["id"]: line for line in city["lines"]}
     for line_id, color, count, directions in (
@@ -766,6 +2511,10 @@ def check_changzhou() -> None:
         ("cz_bus_b18", "#54C0FF", 41, ["白荡河方向", "公交二公司方向"]),
         ("cz_bus_b22", "#54C0FF", 21, ["西林公园方向", "常州客运中心方向"]),
         ("cz_bus_b23", "#54C0FF", 41, ["钟楼方向", "虹景金桂园方向"]),
+        ("cz_bus_h1", "#54C0FF", 53, ["单向环行"]),
+        ("cz_bus_h2", "#54C0FF", 54, ["单向环行"]),
+        ("cz_bus_h3", "#54C0FF", 42, ["单向环行"]),
+        ("cz_bus_h4", "#54C0FF", 42, ["单向环行"]),
     ):
         line = lines[line_id]
         expected_system = "常州快速公交系统" if line_id.startswith("cz_bus") else "常州地铁系统"
@@ -802,6 +2551,14 @@ def check_changzhou() -> None:
         elif line_id == "cz_bus_b23":
             assert line["type"] == "bus"
             assert line["firstTrain"] == "05:00" and line["lastTrain"] == "23:20"
+        elif line_id in {"cz_bus_h1", "cz_bus_h2"}:
+            assert line["type"] == "bus" and line["headwayText"] == "高峰10分钟一班 / 平峰15分钟一班"
+            assert line["firstTrain"] == "05:30" and line["lastTrain"] == "21:20"
+            assert line["ring"] is True
+        elif line_id in {"cz_bus_h3", "cz_bus_h4"}:
+            assert line["type"] == "bus" and line["headwayText"] == "高峰10分钟一班 / 平峰15分钟一班"
+            assert line["firstTrain"] == "06:00" and line["lastTrain"] == "19:50"
+            assert line["ring"] is True
         else:
             assert line["type"] == "metro" and line["headwayText"] == "高峰4分钟一班 / 平峰8分钟一班"
             assert line["firstTrain"] == "06:00" and line["lastTrain"] == "22:00"
@@ -826,6 +2583,13 @@ def check_changzhou() -> None:
         == "西林公园方向"
     assert call("api_pick_direction", "cz_bus_b23", "虹景金桂园", "钟楼公交中心站")["direction"] \
         == "钟楼方向"
+    for line_id, start, end in (
+        ("cz_bus_h1", "永宁雅苑", "绿洲家园"),
+        ("cz_bus_h2", "永宁路公交枢纽", "永宁雅苑"),
+        ("cz_bus_h3", "武进建设局东门", "环府路延政大道"),
+        ("cz_bus_h4", "淹城公交枢纽", "武进建设局东门"),
+    ):
+        assert call("api_pick_direction", line_id, start, end)["direction"] == "单向环行"
     for line_id, label, start, end, stop_count in (
         ("cz_m1", "南夏墅方向", "森林公园", "南夏墅", 28),
         ("cz_m2", "五一路方向", "青枫公园", "五一路", 14),
@@ -848,6 +2612,10 @@ def check_changzhou() -> None:
         ("cz_bus_b22", "常州客运中心方向", "西林公园公交枢纽", "常州客运中心", 18),
         ("cz_bus_b23", "钟楼方向", "虹景金桂园", "钟楼公交中心站", 35),
         ("cz_bus_b23", "虹景金桂园方向", "钟楼公交中心站", "虹景金桂园", 28),
+        ("cz_bus_h1", "单向环行", "永宁雅苑", "绿洲家园", 3),
+        ("cz_bus_h2", "单向环行", "永宁路公交枢纽", "永宁雅苑", 1),
+        ("cz_bus_h3", "单向环行", "武进建设局东门", "环府路延政大道", 2),
+        ("cz_bus_h4", "单向环行", "淹城公交枢纽", "武进建设局东门", 1),
     ):
         result = call("api_evaluate", json.dumps({
             "city": "常州",
@@ -1164,6 +2932,23 @@ def check_changzhou() -> None:
             hint["id"] == metro_line and hint["transfer"] and hint["boardStation"] == metro_station
             for hint in hints["hints"]
         ), f"{station} 应可转乘 {metro_line} 的 {metro_station}"
+    for line_id, station, metro_station in (
+        ("cz_bus_h1", "奥体中心北", "奥体中心"),
+        ("cz_bus_h1", "长江路勤业路", "勤业"),
+        ("cz_bus_h1", "中吴大道和平路", "茶山"),
+        ("cz_bus_h1", "五角场新村", "五角场"),
+        ("cz_bus_h1", "三角场", "三角场"),
+        ("cz_bus_h2", "红梅新村", "三角场"),
+        ("cz_bus_h3", "工程学院", "科教城北"),
+        ("cz_bus_h3", "花园街广电路", "新天地公园"),
+        ("cz_bus_h4", "花园街府东路", "延政大道"),
+    ):
+        hints = call("api_transfer_hints", station, line_id)
+        assert any(
+            hint["id"] in {"cz_m1", "cz_m2"}
+            and hint["transfer"] and hint["boardStation"] == metro_station
+            for hint in hints["hints"]
+        ), f"{line_id} 的 {station} 应可转乘地铁 {metro_station}"
     for station, rail_station in (
         ("常州北站", "常州北"), ("常州火车站", "常州"), ("武进沿江城际", "武进"),
     ):
@@ -1172,7 +2957,7 @@ def check_changzhou() -> None:
         }
         assert systems["国家铁路系统"]["station"] == rail_station, \
             f"{station} 应提示转乘国家铁路 {rail_station}"
-    print("[√] 常州：2 条地铁 + B1／B2／B10／B11／B12／B13／B15／B18／B22／B23 快速公交，"
+    print("[√] 常州：2 条地铁 + B1／B2／B10／B11／B12／B13／B15／B18／B22／B23 快速公交 + H1—H4 环线，"
           "B10／B11／B12／B13／B15／B18／B22／B23 路上下行分离，"
           "沿线换乘、国铁转乘均正常")
 

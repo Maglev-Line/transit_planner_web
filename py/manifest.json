@@ -10,6 +10,7 @@
     "transit_planner/core/railway.py"
   ],
   "dataFiles": [
+    "香港.json",
     "上海.json",
     "东莞.json",
     "乌鲁木齐.json",
@@ -20,8 +21,12 @@
     "太原.json",
     "广州-佛山.json",
     "武汉.json",
+    "南昌.json",
+    "厦门.json",
     "深圳.json",
     "苏州.json",
+    "无锡.json",
+    "温州.json",
     "南京.json",
     "重庆.json",
     "芜湖.json",
@@ -29,9 +34,18 @@
     "金华.json",
     "南通.json",
     "常州.json",
-    "洛阳.json"
+    "洛阳.json",
+    "徐州.json",
+    "杭州.json",
+    "嘉兴.json",
+    "绍兴.json"
   ],
   "cities": [
+    {
+      "name": "香港",
+      "file": "香港.json",
+      "region": "港澳台"
+    },
     {
       "name": "上海",
       "file": "上海.json",
@@ -75,7 +89,11 @@
     {
       "name": "广州-佛山",
       "file": "广州-佛山.json",
-      "region": "华南"
+      "region": "华南",
+      "parts": [
+        "广州",
+        "佛山"
+      ]
     },
     {
       "name": "武汉",
@@ -83,9 +101,24 @@
       "region": "华中"
     },
     {
+      "name": "南昌",
+      "file": "南昌.json",
+      "region": "华东"
+    },
+    {
+      "name": "厦门",
+      "file": "厦门.json",
+      "region": "华东"
+    },
+    {
       "name": "洛阳",
       "file": "洛阳.json",
       "region": "华中"
+    },
+    {
+      "name": "徐州",
+      "file": "徐州.json",
+      "region": "华东"
     },
     {
       "name": "深圳",
@@ -95,6 +128,31 @@
     {
       "name": "苏州",
       "file": "苏州.json",
+      "region": "华东"
+    },
+    {
+      "name": "无锡",
+      "file": "无锡.json",
+      "region": "华东"
+    },
+    {
+      "name": "温州",
+      "file": "温州.json",
+      "region": "华东"
+    },
+    {
+      "name": "杭州",
+      "file": "杭州.json",
+      "region": "华东"
+    },
+    {
+      "name": "嘉兴",
+      "file": "嘉兴.json",
+      "region": "华东"
+    },
+    {
+      "name": "绍兴",
+      "file": "绍兴.json",
       "region": "华东"
     },
     {
@@ -159,6 +217,15 @@
       "parts": [
         "上海",
         "苏州"
+      ]
+    },
+    {
+      "name": "杭州-绍兴",
+      "file": "",
+      "region": "华东",
+      "parts": [
+        "杭州",
+        "绍兴"
       ]
     },
     {

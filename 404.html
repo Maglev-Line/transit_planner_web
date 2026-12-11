@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>页面无法访问 · 运转计划助手</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="error-body">
+  <main class="error-card">
+    <p class="error-label">客户端错误 · 4xx</p>
+    <p class="error-code" aria-hidden="true">404</p>
+    <h1 class="error-title">找不到这个页面</h1>
+    <p class="error-copy">链接可能已失效，或者地址输入有误。你可以返回上一页，或回到主页继续使用。</p>
+    <div class="error-actions">
+      <button class="primary" id="error-back" type="button">返回上一页</button>
+      <a class="error-home" href="/index.html">返回主页</a>
+    </div>
+  </main>
+  <script>
+    document.getElementById("error-back").addEventListener("click", () => {
+      if (window.history.length > 1) window.history.back();
+      else window.location.replace("/index.html");
+    });
+  </script>
+</body>
+</html>

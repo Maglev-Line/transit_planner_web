@@ -1025,12 +1025,13 @@
       const r = isInterchange ? 10 : 7;
       const selected = line.id === state.selectedLineId && indexInLine === state.stationIndex;
       const labelY = labelAbove ? y - 16 : y + 30;
+      const labelRotation = labelAbove === labelToRight ? -38 : 38;
       // 站名默认向左上展开；支线首站改为向右上展开，避免压到分离/汇入的圆角连接线
       const anchorStyle = labelToRight ? ' style="text-anchor:start"' : "";
       return `<g class="station${selected ? " selected" : ""}${isInterchange ? " interchange" : ""}" data-station="${indexInLine}" data-line="${esc(line.id)}" role="button" tabindex="0" aria-label="${esc(stationName)}">
         ${selected ? `<circle class="halo" cx="${x}" cy="${y}" r="${r + 7}"/>` : ""}
         <circle class="node" cx="${x}" cy="${y}" r="${r}" style="stroke:${color}"/>
-        <text class="st-name" x="${x}" y="${labelY}"${anchorStyle} transform="rotate(-38 ${x} ${labelY})">${esc(stationName)}</text>
+        <text class="st-name" x="${x}" y="${labelY}"${anchorStyle} transform="rotate(${labelRotation} ${x} ${labelY})">${esc(stationName)}</text>
       </g>`;
     };
 

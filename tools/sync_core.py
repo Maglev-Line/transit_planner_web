@@ -100,6 +100,7 @@ def _build_city_catalog(py_dir: Path, data_files: list[str]) -> list[dict]:
 
     for combo, parts in combined.items():
         if combo in known:
+            next(entry for entry in entries if entry["name"] == combo)["parts"] = list(parts)
             continue
         region = next((regions.get(part, "") for part in parts if regions.get(part)), "")
         entries.append({"name": combo, "file": "", "region": region, "parts": list(parts)})
