@@ -11,6 +11,7 @@
   ],
   "dataFiles": [
     "香港.json",
+    "澳门.json",
     "上海.json",
     "东莞.json",
     "乌鲁木齐.json",
@@ -38,12 +39,19 @@
     "徐州.json",
     "杭州.json",
     "嘉兴.json",
-    "绍兴.json"
+    "绍兴.json",
+    "济南.json",
+    "成都.json"
   ],
   "cities": [
     {
       "name": "香港",
       "file": "香港.json",
+      "region": "港澳台"
+    },
+    {
+      "name": "澳门",
+      "file": "澳门.json",
       "region": "港澳台"
     },
     {
@@ -156,6 +164,11 @@
       "region": "华东"
     },
     {
+      "name": "济南",
+      "file": "济南.json",
+      "region": "华东"
+    },
+    {
       "name": "南京",
       "file": "南京.json",
       "region": "华东"
@@ -201,6 +214,16 @@
       "region": "西南"
     },
     {
+      "name": "成都",
+      "file": "成都.json",
+      "region": "西南"
+    },
+    {
+      "name": "资阳",
+      "file": "成都.json",
+      "region": "西南"
+    },
+    {
       "name": "广州",
       "file": "广州-佛山.json",
       "region": "华南"
@@ -226,6 +249,15 @@
       "parts": [
         "杭州",
         "绍兴"
+      ]
+    },
+    {
+      "name": "深圳-香港",
+      "file": "",
+      "region": "华南",
+      "parts": [
+        "深圳",
+        "香港"
       ]
     },
     {

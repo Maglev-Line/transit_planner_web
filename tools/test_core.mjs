@@ -68,7 +68,17 @@ check(withManifest.cities.includes("厦门"), "城市列表应包含厦门");
 check(withManifest.cities.includes("绍兴"), "城市列表应包含绍兴");
 check(withManifest.cities.includes("香港"), "城市列表应包含香港");
 check(withManifest.cityRegions.香港 === "港澳台", "香港应归入港澳台地区");
+check(withManifest.cities.includes("澳门"), "城市列表应包含澳门");
+check(withManifest.cityRegions.澳门 === "港澳台", "澳门应归入港澳台地区");
+check(withManifest.cities.includes("济南"), "城市列表应包含济南");
+check(withManifest.cityRegions.济南 === "华东", "济南应归入华东地区");
+check(withManifest.cities.includes("成都"), "城市列表应包含成都");
+check(withManifest.cityRegions.成都 === "西南", "成都应归入西南地区");
+check(withManifest.cities.includes("资阳"), "城市列表应包含与成都共用数据的资阳");
+check(withManifest.cityFiles.成都 === "成都", "成都应映射到独立数据文件");
+check(withManifest.cityFiles.资阳 === "成都", "资阳应复用成都的数据文件");
 check(withManifest.cities.includes("杭州-绍兴"), "城市列表应包含杭州-绍兴同城组合");
+check(withManifest.cities.includes("深圳-香港"), "城市列表应包含深圳-香港同城组合");
 const guangzhouFoshan = manifest.cities.find((city) => city.name === "广州-佛山");
 check(guangzhouFoshan?.parts?.join("、") === "广州、佛山", "广州-佛山组合应声明广州、佛山两座组成城市");
 check(withManifest.cityFiles.广州 === "广州-佛山", "共用文件城市应映射到同一份数据");
@@ -868,13 +878,13 @@ check(lrt505.id === "hk_lrt_505"
   && lrt505.type === "tram"
   && lrt505.color === "#C5242B"
   && lrt505.system === "轻铁系统"
-  && lrt505.stations.join("、") === [
-    "三聖", "兆麟", "安定", "市中心", "屯門", "建安", "山景（南）", "山景（北）", "鳴琴",
-    "石排", "新圍", "良景", "田景", "建生", "青松", "麒麟", "兆康",
-  ].join("、")
-  && lrt505.travel_minutes.length === 16
-  && lrt505.travel_minutes.every((minutes) => minutes === 3),
-  "香港輕鐵505应符合繁中线路名、站序、标志色及区间时长");
+  && lrt505.stations === undefined
+  && lrt505.travel_minutes === undefined
+  && lrt505.direction_minutes["兆康方向"].length === 15
+  && lrt505.direction_minutes["三聖方向"].length === 13
+  && lrt505.direction_minutes["兆康方向"].reduce((a, b) => a + b, 0) === 48
+  && lrt505.direction_minutes["三聖方向"].reduce((a, b) => a + b, 0) === 48,
+  "香港輕鐵505应符合繁中线路名、标志色与分方向区间时长");
 check(lrt505.direction_stops["兆康方向"].join("、") === [
   "三聖", "兆麟", "安定", "市中心", "屯門", "建安", "山景（南）", "山景（北）",
   "石排", "新圍", "良景", "田景", "建生", "青松", "麒麟", "兆康",
@@ -1073,13 +1083,14 @@ check(lrt751.id === "hk_lrt_751"
   && lrt751.system === "轻铁系统"
   && lrt751.headway_rush === 15
   && lrt751.headway_normal === 15
-  && lrt751.stations.join("、") === [
+  && lrt751.stations === undefined
+  && lrt751.direction_stops["天逸方向"].join("、") === [
     "友愛", "安定", "市中心", "屯門", "河田", "蔡意橋", "澤豐", "屯門醫院", "兆康",
     "藍地", "泥圍", "鐘屋村", "洪水橋", "坑尾村", "天水圍", "天慈", "天湖", "銀座",
     "天榮", "翠湖", "頌富", "天富", "天逸",
   ].join("、")
-  && lrt751.travel_minutes.length === 22
-  && lrt751.travel_minutes.every((minutes) => minutes === 3),
+  && lrt751.direction_minutes["天逸方向"].length === 22
+  && lrt751.direction_minutes["天逸方向"].every((minutes) => minutes === 3),
   "香港輕鐵751应符合繁中线路名、站序、标志色与15分钟班距");
 check(lrt751.direction_stops["天逸方向"].length === 23
   && lrt751.direction_stops["友愛方向"].length === 22
@@ -1118,15 +1129,305 @@ const lrt761pYuenLongHints = JSON.parse(
 check(lrt761pYuenLongHints.some((item) => item.id === "hk_m_tuen_ma" && item.transfer
   && item.transferStation === "元朗"),
   "香港輕鐵761P应可在元朗转乘屯馬線");
-check([lrt505, lrt507, lrt610, lrt614, lrt614p, lrt615].every((line) => line.headway_rush === 15
-  && line.headway_normal === 15),
-  "香港轻铁各线班距应统一为15分钟");check([lrt505, lrt507, lrt610, lrt614, lrt614p].every((line) => line.headway_rush === 15
-  && line.headway_normal === 15),
+const hongkongLrtLines = hongkongDoc.lines.filter((line) => line.system === "轻铁系统");
+check(hongkongLrtLines.length === 11
+  && hongkongLrtLines.every((line) => line.headway_rush === 15 && line.headway_normal === 15),
   "香港轻铁各线班距应统一为15分钟");
 
-check([lrt505, lrt507, lrt610, lrt614].every((line) => line.headway_rush === 15
-  && line.headway_normal === 15),
-  "香港轻铁各线班距应统一为15分钟");
+const macauDoc = JSON.parse(readFileSync(join(dataDir, "澳门.json"), "utf8"));
+TPCore.data.setCityDoc("澳门", macauDoc);
+const macau = JSON.parse(TPCore.api.api_load_city("澳门"));
+check(macau.ok && macau.city.lineCount === 3 && macau.city.stationCount === 15,
+  "澳门应加载3条轻轨线路和15个去重站点");
+check(macauDoc.systems.join("、") === "轻轨系统", "澳门应登记轻轨系统");
+const macauLines = [
+  {
+    id: "mo_lrt_taipa",
+    name: "澳門輕軌氹仔線",
+    color: "#93D017",
+    stations: [
+      "媽閣", "海洋", "馬會", "運動場", "排角", "路氹西", "蓮花",
+      "協和醫院", "東亞運", "路氹東", "科大", "機場", "氹仔碼頭",
+    ],
+  },
+  {
+    id: "mo_lrt_seac_pai_van",
+    name: "澳門輕軌石排灣線",
+    color: "#8465BE",
+    stations: ["協和醫院", "石排灣"],
+  },
+  {
+    id: "mo_lrt_hengqin",
+    name: "澳門輕軌橫琴線",
+    color: "#B22C3B",
+    stations: ["蓮花", "橫琴"],
+  },
+];
+for (const [index, expected] of macauLines.entries()) {
+  const line = macauDoc.lines[index];
+  check(line.id === expected.id
+    && line.name === expected.name
+    && line.type === "apm"
+    && line.color === expected.color
+    && line.system === "轻轨系统"
+    && line.headway_rush === 15
+    && line.headway_normal === 15
+    && line.first_train === "06:30"
+    && line.last_train === "00:30"
+    && line.stations.join("、") === expected.stations.join("、")
+    && line.travel_minutes.length === expected.stations.length - 1
+    && line.travel_minutes.every((minutes) => minutes === 3),
+  `澳门轻轨${expected.name}应符合 APM 类型、繁中站序、15分钟班距与首末班时间`);
+}
+const macauHengqinHints = JSON.parse(
+  TPCore.api.api_transfer_hints("橫琴", "mo_lrt_hengqin"),
+).stationSystems;
+check(macauHengqinHints.some((item) => item.system === "国家铁路系统" && item.station === "横琴"),
+  "澳門輕軌橫琴線橫琴站应提示转乘国铁横琴");
+const macauXieheHints = JSON.parse(
+  TPCore.api.api_transfer_hints("協和醫院", "mo_lrt_seac_pai_van"),
+).hints;
+check(macauXieheHints.some((item) => item.id === "mo_lrt_taipa" && !item.transfer),
+  "澳門輕軌石排灣線与氹仔線应可在協和醫院同站换乘");
+
+const jinanDoc = JSON.parse(readFileSync(join(dataDir, "济南.json"), "utf8"));
+TPCore.data.setCityDoc("济南", jinanDoc);
+const jinan = JSON.parse(TPCore.api.api_load_city("济南"));
+check(jinan.ok && jinan.city.lineCount === 21 && jinan.city.stationCount === 356,
+  "济南应加载21条线路和356个去重站点");
+check(jinanDoc.systems.join("、") === "地铁系统、有轨电车系统、云巴系统、快速公交系统",
+  "济南应登记地铁、有轨电车、云巴与快速公交四个系统");
+const jinanValidation = JSON.parse(TPCore.api.api_validate_city(JSON.stringify(jinanDoc)));
+check(jinanValidation.valid && jinanValidation.warnings.length === 0,
+  "济南线路数据应通过校验且无警告");
+const jinanMetroExpectations = [
+  ["jn_m1", "济南轨道交通1号线", "#B3499B", 11],
+  ["jn_m2", "济南轨道交通2号线", "#EFA93D", 19],
+  ["jn_m3", "济南轨道交通3号线", "#18469D", 18],
+  ["jn_m4", "济南轨道交通4号线", "#2F9248", 33],
+  ["jn_m6", "济南轨道交通6号线", "#26BFF0", 17],
+  ["jn_m8", "济南轨道交通8号线", "#62449B", 14],
+];
+for (const [id, name, color, stationCount] of jinanMetroExpectations) {
+  const line = jinanDoc.lines.find((item) => item.id === id);
+  check(line && line.name === name
+    && line.type === "metro"
+    && line.color === color
+    && line.system === "地铁系统"
+    && line.headway_rush === 4
+    && line.headway_normal === 8
+    && line.first_train === "06:00"
+    && line.last_train === "22:30"
+    && line.stations.length === stationCount
+    && line.travel_minutes.length === stationCount - 1
+    && line.travel_minutes.every((minutes) => minutes === 3),
+  `济南${name}应符合标志色、4/8分钟班距与6:00-22:30运营时段`);
+}
+const jinanJiyang = jinanDoc.lines.find((item) => item.id === "jn_tram_jiyang");
+check(jinanJiyang && jinanJiyang.type === "tram"
+  && jinanJiyang.color === "#5AC4BD"
+  && jinanJiyang.system === "有轨电车系统"
+  && jinanJiyang.headway_rush === 15
+  && jinanJiyang.headway_normal === 15
+  && jinanJiyang.first_train === "06:30"
+  && jinanJiyang.last_train === "21:00"
+  && jinanJiyang.stations[0] === "济南东站"
+  && jinanJiyang.stations[jinanJiyang.stations.length - 1] === "济阳北"
+  && jinanJiyang.travel_minutes.join("、") === "10、3、3、3、3、10、10、3、3、3",
+  "济阳线应为有轨电车，济南东站与回河两端区间各记10分钟");
+const jinanYunba = jinanDoc.lines.find((item) => item.id === "jn_cloudrail_1");
+check(jinanYunba && jinanYunba.type === "cloudrail"
+  && jinanYunba.color === "#277BA2"
+  && jinanYunba.system === "云巴系统"
+  && jinanYunba.ring === true
+  && jinanYunba.headway_rush === 9
+  && jinanYunba.headway_normal === 9
+  && jinanYunba.first_train === "06:00"
+  && jinanYunba.last_train === "22:00"
+  && jinanYunba.stations.length === 33
+  && jinanYunba.travel_minutes.length === 33
+  && jinanYunba.travel_minutes.every((minutes) => minutes === 3)
+  && jinanYunba.stations[0] === "徐马"
+  && jinanYunba.stations[jinanYunba.stations.length - 1] === "徐马"
+  && jinanYunba.directions.map((item) => item.label).join("、") === "逆时针、顺时针",
+  "济南云巴1号线应为逆时针列表的环线，9分钟班距、区间3分钟");
+const jinanYunbaCcw = JSON.parse(
+  TPCore.api.api_reachable("jn_cloudrail_1", "逆时针", "彭家庄"),
+).stations;
+check(jinanYunbaCcw.length === 31
+  && jinanYunbaCcw[0] === "历城二中唐冶校区"
+  && jinanYunbaCcw[jinanYunbaCcw.length - 1] === "唐冶东路",
+  "云巴逆时针应沿站表顺序绕行整圈");
+const jinanEastHints = JSON.parse(TPCore.api.api_transfer_hints("济南东站", "jn_m3"));
+check(jinanEastHints.hints.some((item) => item.id === "jn_tram_jiyang" && item.transfer),
+  "济南东站应可在3号线与济阳线之间有轨电车系统转乘");
+check(jinanEastHints.stationSystems.some((item) => item.system === "国家铁路系统"
+  && item.station === "济南东"), "济南东站应提示转乘国铁济南东");
+const jinanWestPlazaSystems = JSON.parse(
+  TPCore.api.api_transfer_hints("济南西站西广场", "jn_m4"),
+).stationSystems;
+check(jinanWestPlazaSystems.some((item) => item.station === "济南西"),
+  "济南西站西广场应提示转乘国铁济南西");
+const jinanRailStationSystems = JSON.parse(
+  TPCore.api.api_transfer_hints("济南站北", "jn_m2"),
+).stationSystems;
+check(jinanRailStationSystems.some((item) => item.station === "济南"),
+  "济南站北应提示转乘国铁济南");
+const jinanPengjiazhuangHints = JSON.parse(
+  TPCore.api.api_transfer_hints("彭家庄", "jn_cloudrail_1"),
+).hints;
+check(jinanPengjiazhuangHints.filter((item) => item.transfer
+  && (item.id === "jn_m2" || item.id === "jn_m4")).length === 2,
+  "云巴彭家庄应可跨系统转乘地铁2号线与4号线");
+const jinanTangyeHints = JSON.parse(
+  TPCore.api.api_transfer_hints("唐冶", "jn_cloudrail_1"),
+).hints;
+check(jinanTangyeHints.some((item) => item.id === "jn_m4" && item.transfer),
+  "云巴唐冶应可跨系统转乘地铁4号线");
+
+// ---- 济南 BRT：13 条快速公交线路、统一浅蓝标志色与 8 分钟班距 ----
+const jinanBrtLines = jinanDoc.lines.filter((line) => line.system === "快速公交系统");
+check(jinanBrtLines.length === 13
+  && jinanBrtLines.every((line) => line.type === "bus"
+    && line.color === "#54C0FF"
+    && line.headway_rush === 8
+    && line.headway_normal === 8),
+  "济南 BRT 应为 13 条公交线，统一浅蓝标志色与 8 分钟班距");
+const jinanBrtExpectations = [
+  ["jn_brt_1", "济南公交BRT1号线", "05:10", "00:00", 28, "济南西站公交枢纽", "全福立交桥西"],
+  ["jn_brt_5", "济南公交BRT5号线", "06:00", "00:00", 30, "济南站", "龙驰路龙鼎大道"],
+  ["jn_brt_11", "济南公交BRT11号线", "05:30", "23:00", 18, "全福立交桥", "济南东站公交西枢纽"],
+  ["jn_brt_13", "济南公交BRT13号线", "06:30", "20:00", 22, "黄岗路", "青岛路公交车场"],
+];
+for (const [id, name, first, last, stationCount, from, to] of jinanBrtExpectations) {
+  const line = jinanDoc.lines.find((item) => item.id === id);
+  check(line && line.name === name
+    && line.short_name === name.replace("济南公交", "")
+    && line.first_train === first
+    && line.last_train === last
+    && line.stations.length === stationCount
+    && line.travel_minutes.length === stationCount - 1
+    && line.travel_minutes.every((minutes) => minutes === 3)
+    && line.stations[0] === from
+    && line.stations[stationCount - 1] === to,
+  `济南${name}应符合站数、首末班与区间 3 分钟`);
+}
+const jinanBrtTransfers = jinanDoc.transfers.filter(
+  (group) => group.some((endpoint) => endpoint.system === "快速公交系统"),
+);
+check(jinanBrtTransfers.length === 40, "济南 BRT 应有 40 组转乘站对");
+const jinanWestHub = jinanBrtTransfers.find((group) => group.some(
+  (endpoint) => endpoint.station === "济南西站公交枢纽",
+));
+check(jinanWestHub && ["快速公交系统", "地铁系统", "国家铁路系统"].every((system) => (
+  jinanWestHub.some((endpoint) => endpoint.system === system)
+)), "济南西站公交枢纽应把 BRT、地铁与国家铁路写在同一转乘组");
+const jinanEastHub = jinanBrtTransfers.find((group) => group.some(
+  (endpoint) => endpoint.station === "济南东站公交西枢纽",
+));
+check(jinanEastHub && jinanEastHub.length === 4
+  && ["快速公交系统", "地铁系统", "有轨电车系统", "国家铁路系统"].every((system) => (
+    jinanEastHub.some((endpoint) => endpoint.system === system)
+  )), "济南东站公交西枢纽应为四端转乘组");
+check(jinanBrtTransfers.filter((group) => group.some(
+  (endpoint) => endpoint.system === "地铁系统" && endpoint.station === "张马屯",
+)).length === 3, "张马屯的多个 BRT 车站应各自成组，不合并成同系统互转");
+const jinanBrtHints = JSON.parse(
+  TPCore.api.api_transfer_hints("济南站", "jn_brt_5"),
+).hints;
+check(jinanBrtHints.some((item) => item.id === "jn_m2" && item.transfer),
+  "BRT5 济南站应可跨系统转乘地铁2号线济南站北");
+const jinanBrtRailSystems = JSON.parse(
+  TPCore.api.api_transfer_hints("济南站", "jn_brt_5"),
+).stationSystems;
+check(jinanBrtRailSystems.some((item) => item.system === "国家铁路系统"
+  && item.station === "济南"), "BRT5 济南站应提示转乘国铁济南");
+const jinanBrtEastSystems = JSON.parse(
+  TPCore.api.api_transfer_hints("济南东站公交西枢纽", "jn_brt_11"),
+).stationSystems;
+check(jinanBrtEastSystems.some((item) => item.system === "国家铁路系统"
+  && item.station === "济南东"), "济南东站公交西枢纽应提示转乘国铁济南东");
+
+const shenzhenHongkong = JSON.parse(TPCore.api.api_load_city("深圳-香港"));
+check(shenzhenHongkong.ok && shenzhenHongkong.city.combined
+  && shenzhenHongkong.city.lineCount === 42 && shenzhenHongkong.city.stationCount === 541,
+  "深圳-香港同城组合应合并两城线路与车站");
+for (const [station, lineId, otherLineId, transferStation] of [
+  ["落馬洲", "hk_m_eastrail_branch", "szn_m4", "福田口岸"],
+  ["罗湖", "szn_m1", "hk_m_eastrail", "羅湖"],
+]) {
+  const hints = JSON.parse(
+    TPCore.api.api_transfer_hints(station, lineId),
+  ).hints;
+  check(hints.some((item) => item.id === otherLineId
+    && item.transfer && item.transferStation === transferStation),
+  `深圳-香港组合应可在${station}跨城转乘至${transferStation}`);
+}
+const shenzhenDoc = JSON.parse(readFileSync(join(dataDir, "深圳.json"), "utf8"));
+TPCore.data.setCityDoc("深圳", shenzhenDoc);
+TPCore.api.api_load_city("深圳");
+for (const [station, lineId, intercityStation] of [
+  ["机场", "szn_m11", "深圳机场"],
+  ["机场北", "szn_m11", "深圳机场北"],
+]) {
+  const systems = JSON.parse(
+    TPCore.api.api_transfer_hints(station, lineId),
+  ).stationSystems;
+  check(systems.some((item) => item.system === "广东城际系统" && item.station === intercityStation),
+    `深圳${station}应提示转乘广东城际${intercityStation}`);
+}
+
+const guangzhouFoshanDoc = JSON.parse(readFileSync(join(dataDir, "广州-佛山.json"), "utf8"));
+TPCore.data.setCityDoc("广州-佛山", guangzhouFoshanDoc);
+TPCore.api.api_load_city("广州-佛山");
+const nonIntercityTransfers = guangzhouFoshanDoc.transfers.filter(
+  (group) => !group.some((endpoint) => endpoint.system === "广东城际系统"),
+);
+check(guangzhouFoshanDoc.transfers.length === 34 && nonIntercityTransfers.length === 13,
+  "广州-佛山应有21组城际转乘站对与13组不含城际的转乘站对");
+const declaredRail = new Set(guangzhouFoshanDoc.station_systems["国家铁路系统"].stations);
+const usedRail = new Set(
+  guangzhouFoshanDoc.transfers
+    .flat()
+    .filter((endpoint) => endpoint.system === "国家铁路系统")
+    .map((endpoint) => endpoint.station),
+);
+check(declaredRail.size === usedRail.size && [...declaredRail].every((station) => usedRail.has(station)),
+  `广州-佛山国铁站表应只保留转乘站对中出现的车站，实际 ${[...declaredRail].join("、")}`);
+for (const [station, lineId, railStation] of [
+  ["广州火车站", "gz_m2", "广州"],
+  ["广州东站", "gz_m1", "广州东"],
+  ["庆盛", "gz_m4", "南沙北"],
+  ["顺德学院站", "fs_m3", "顺德学院"],
+  ["佛山站", "fs_m2", "佛山"],
+  ["新塘", "gz_m13", "新塘南"],
+]) {
+  const systems = JSON.parse(
+    TPCore.api.api_transfer_hints(station, lineId),
+  ).stationSystems;
+  const pair = guangzhouFoshanDoc.transfers.find((group) => group.some(
+    (endpoint) => endpoint.system === "地铁系统" && endpoint.station === station,
+  ));
+  check(pair?.length === 2
+    && pair.every((endpoint) => endpoint.system !== "广东城际系统")
+    && systems.some((item) => item.system === "国家铁路系统" && item.station === railStation),
+  `${station}应以国铁${railStation}声明转乘站对，且不含广东城际系统`);
+}
+for (const [station, lineId, expected] of [
+  ["佛山西站", "fs_f3", [["国家铁路系统", "佛山西"], ["广东城际系统", "佛山西"]]],
+  ["广州南站", "gz_m2", [["国家铁路系统", "广州南"], ["广东城际系统", "番禺"]]],
+  ["广州北站", "gz_m9", [["国家铁路系统", "广州北"], ["广东城际系统", "花都"]]],
+  ["石潭", "gz_m14", [["国家铁路系统", "广州白云"], ["广东城际系统", "广州白云"]]],
+  ["新塘南", "", [["国家铁路系统", "新塘南"]]],
+]) {
+  const systems = JSON.parse(
+    TPCore.api.api_transfer_hints(station, lineId),
+  ).stationSystems;
+  for (const [system, name] of expected) {
+    check(systems.some((item) => item.system === system && item.station === name),
+      `${station}应提示转乘${system}${name}`);
+  }
+}
 
 const shaoxingDoc = JSON.parse(readFileSync(join(dataDir, "绍兴.json"), "utf8"));
 TPCore.data.setCityDoc("绍兴", shaoxingDoc);
@@ -1643,11 +1944,89 @@ const sharedCity = JSON.parse(TPCore.api.api_load_cities(JSON.stringify(["上海
 const sharedStations = JSON.parse(TPCore.api.api_stations()).stations;
 check(sharedCity.ok && sharedStations.includes("花桥"), "选择同城组合的组成城市时应保留声明共用站「花桥」");
 
+// ---- 双色方向：磁浮纵向分带、国铁城际横向一段一色 ----
+TPCore.data.setManifest(manifest);
+for (const [file, lineId, expected] of [
+  ["上海", "sh_maglev", ""],
+  ["上海", "sh_rail_jinshan", "h"],
+  ["杭州", "hs_intercity", "h"],
+  ["贵阳", "gy_ring_rail", "h"],
+]) {
+  const doc = JSON.parse(readFileSync(join(dataDir, `${file}.json`), "utf8"));
+  const line = doc.lines.find((item) => item.id === lineId);
+  check(line && String(line.color2_dir || "") === expected,
+    `${file}${lineId} 的双色方向应为「${expected || "纵向分带"}」`);
+}
+const color2DirDoc = JSON.parse(readFileSync(join(dataDir, "上海.json"), "utf8"));
+const color2DirDraft = JSON.parse(JSON.stringify(color2DirDoc));
+color2DirDraft.lines[0].color2_dir = "x";
+const color2DirCheck = JSON.parse(TPCore.api.api_validate_city(JSON.stringify(color2DirDraft)));
+check(color2DirCheck.valid
+  && color2DirCheck.warnings.some((w) => w.includes("color2_dir")),
+  "非法的双色方向应给出提醒而不阻断校验");
+const railLineDict = TPCore.Line.fromDict(
+  color2DirDoc.lines.find((item) => item.id === "sh_rail_jinshan"),
+).toDict();
+check(railLineDict.color2_dir === "h", "线路序列化应保留双色方向");
+
+// ---- 三端及以上转乘组：系统互异则合并，同系统扇出则保持分组 ----
+const endpointOf = (station, system) => new TPCore.TransferEndpoint({ station, system });
+const chainGroups = [
+  [endpointOf("甲", "地铁系统"), endpointOf("甲", "国家铁路系统")],
+  [endpointOf("甲", "国家铁路系统"), endpointOf("甲", "城际系统")],
+];
+check(JSON.stringify(TPCore.transferMergeClusters(chainGroups)) === "[[0,1]]",
+  "A-B、B-C 且三端系统互异时应判定为可合并");
+const chainMerged = TPCore.mergeTransferGroups(chainGroups);
+check(chainMerged.length === 1 && chainMerged[0].length === 3
+  && chainMerged[0].map((endpoint) => endpoint.system).join("、") === "地铁系统、国家铁路系统、城际系统",
+  "合并后的转乘组应在一对方括号内包含三个系统端点");
+const fanGroups = [
+  [endpointOf("甲", "地铁系统"), endpointOf("乙", "国家铁路系统")],
+  [endpointOf("甲", "地铁系统"), endpointOf("丙", "国家铁路系统")],
+];
+check(TPCore.transferMergeClusters(fanGroups).length === 0,
+  "A-B、A-C 且 B、C 属同一系统时不应合并");
+const fanCrossGroups = [
+  [endpointOf("甲", "地铁系统"), endpointOf("乙", "国家铁路系统")],
+  [endpointOf("甲", "地铁系统"), endpointOf("丙", "城际系统")],
+];
+check(JSON.stringify(TPCore.transferMergeClusters(fanCrossGroups)) === "[[0,1]]",
+  "A-B、A-C 且 B、C 分属不同系统时应合并为一组");
+const mergeWarnDoc = JSON.parse(readFileSync(join(dataDir, "上海.json"), "utf8"));
+mergeWarnDoc.transfers = [
+  [{ system: "地铁系统", station: "上海南站" }, { system: "国家铁路系统", station: "上海南" }],
+  [{ system: "国家铁路系统", station: "上海南" }, { system: "金山铁路系统", station: "上海南" }],
+];
+const mergeWarn = JSON.parse(TPCore.api.api_validate_city(JSON.stringify(mergeWarnDoc)));
+check(mergeWarn.valid
+  && mergeWarn.warnings.some((w) => w.includes("transfers 第 1、2 组可合并为一组")),
+  "校验应提示可合并的转乘组");
+
+// ---- 数据文件中的转乘组应已按规则合并 ----
+const multiTerminalExpectations = [
+  ["上海", "上海南", ["地铁系统", "金山铁路系统", "国家铁路系统"]],
+  ["杭州", "杭州南", ["地铁系统", "国家铁路系统", "城际系统"]],
+  ["绍兴", "绍兴", ["地铁系统", "国家铁路系统", "城际系统"]],
+  ["香港", "九龍", ["地铁系统", "国家铁路系统", "机场快线系统"]],
+];
+for (const [file, station, systems] of multiTerminalExpectations) {
+  const doc = JSON.parse(readFileSync(join(dataDir, `${file}.json`), "utf8"));
+  const group = doc.transfers.find((item) => item.some((endpoint) => endpoint.station === station
+    && systems.includes(endpoint.system)));
+  check(group && systems.every((system) => group.some((endpoint) => endpoint.system === system)),
+    `${file}${station} 的三端转乘站对应写在同一组内`);
+  const clusters = TPCore.transferMergeClusters(doc.transfers.map((item) => item.map(
+    (endpoint) => new TPCore.TransferEndpoint({ station: endpoint.station, system: endpoint.system }),
+  )));
+  check(clusters.length === 0, `${file}的转乘站对不应再有可合并的组`);
+}
+
 // ---- 清单缺失时回退到数据目录 ----
 TPCore.data.setManifest(null);
 const fallback = JSON.parse(TPCore.api.api_init());
 check(fallback.cityCatalog.length === 0, "无清单时不应给出城市目录");
-check(fallback.cities.length === 36, `无清单时应按数据目录列出全部城市，实际 ${fallback.cities.length}`);
+check(fallback.cities.length === 41, `无清单时应按数据目录列出全部城市，实际 ${fallback.cities.length}`);
 check(fallback.cityFiles.佛山 === "广州-佛山", "回退时共用文件映射仍应正确");
 
 // ---- 网页端真实用法：按需注册城市数据后加载 ----
@@ -1812,6 +2191,58 @@ check(wuxiLine4.stations.length === 18
 check([wuxiLine2, wuxiLine3, wuxiLine4].every(
   (line) => line.headway_rush === 4 && line.headway_normal === 8,
 ), "无锡地铁各线路班距应统一为高峰4分钟、平峰8分钟");
+
+const chengduDoc = JSON.parse(readFileSync(join(dataDir, "成都.json"), "utf8"));
+TPCore.data.setCityDoc("成都", chengduDoc);
+const chengdu = JSON.parse(TPCore.api.api_load_city("成都"));
+check(chengdu.city.lineCount === 43 && chengdu.city.stationCount === 762,
+  "成都应加载18条地铁（含S3号线）、2条有轨电车与23条快速公交共762个去重站点");
+const chengduRing = TPCore.City.fromDict(chengduDoc).line("cd_m7");
+check(chengduRing.ring && chengduRing.stations.length === 32
+  && chengduRing.stations[0] === "火车北站" && chengduRing.stations[31] === "火车北站",
+  "成都地铁7号线应为环线，站表首尾均为火车北站");
+check(chengduRing.directions.map((item) => item.label).join("/") === "逆时针/顺时针"
+  && chengduRing.directions[1].reverse === true,
+  "成都地铁7号线应按列表顺序记为逆时针，反向为顺时针");
+const chengduBranch = TPCore.City.fromDict(chengduDoc).line("cd_m1b");
+check(chengduBranch.stations.length === 24
+  && chengduBranch.stations.slice(-2).join("/") === "广都/五根松"
+  && chengduBranch.directions[0].terminal === "五根松",
+  "1号线支线应在四河之后分岔至广都、五根松");
+const chengduTram = TPCore.City.fromDict(chengduDoc).line("cd_tram_2");
+check(chengduTram.type === "tram" && chengduTram.system === "有轨电车系统"
+  && chengduTram.color === "#80BB35" && chengduTram.stations.length === 22,
+  "蓉2号线应为有轨电车系统、#80BB35、22站");
+const chengduWest = chengduDoc.transfers.find((group) => group.some(
+  (endpoint) => endpoint.system === "有轨电车系统" && endpoint.station === "成都西站"));
+check(chengduWest?.length === 3 && new Set(chengduWest.map((endpoint) => endpoint.system)).size === 3,
+  "成都西站应把地铁、有轨电车与国家铁路合并为同一转乘组");
+const chengduS3 = TPCore.City.fromDict(chengduDoc).line("cd_s3");
+check(chengduS3.stations.length === 6 && chengduS3.stations[0] === "福田"
+  && chengduS3.stations[5] === "资阳北站",
+  "S3号线应为福田至资阳北站的6站线路");
+const chengduK1 = TPCore.City.fromDict(chengduDoc).line("cd_brt_k1");
+check(chengduK1.type === "bus" && chengduK1.color === "#54C0FF" && chengduK1.ring
+  && chengduK1.stations.length === 30 && chengduK1.stations[0] === "金沙公交站"
+  && chengduK1.stations[29] === "金沙公交站"
+  && chengduK1.directions.map((item) => item.label).join("/") === "单向环行",
+  "成都公交K1线应为单向环行的 BRT 环线，站表首尾均为金沙公交站");
+const chengduK3 = TPCore.City.fromDict(chengduDoc).line("cd_brt_k3");
+check(chengduK3.directionSplit
+  && chengduK3.direction_stops["新都客运枢纽方向"].length === 25
+  && chengduK3.direction_stops["荷花池公交站方向"].length === 27
+  && chengduK3.direction_stops["新都客运枢纽方向"].includes("地铁人民北路站")
+  && !chengduK3.direction_stops["荷花池公交站方向"].includes("地铁人民北路站")
+  && chengduK3.direction_stops["荷花池公交站方向"].includes("火车北站东")
+  && !chengduK3.direction_stops["新都客运枢纽方向"].includes("火车北站东"),
+  "K3 的 Q/F 单向停靠应记为上下行分离的双方向站表");
+const chengduK8q = TPCore.City.fromDict(chengduDoc).line("cd_brt_k8_qujian");
+check(chengduK8q.stations.length === 5 && chengduK8q.directions.length === 1
+  && chengduK8q.directions[0].label === "地铁马超西路站方向" && !chengduK8q.ring,
+  "K8线区间应为地铁马超西路站方向的单向线路");
+const ziyang = JSON.parse(TPCore.api.api_load_city("资阳"));
+check(ziyang.city.lineCount === 43 && ziyang.lines[0].id === "cd_s3",
+  "资阳复用成都数据时 S3 号线应置顶");
 
 const wenzhouDoc = JSON.parse(readFileSync(join(dataDir, "温州.json"), "utf8"));
 TPCore.data.setCityDoc("温州", wenzhouDoc);

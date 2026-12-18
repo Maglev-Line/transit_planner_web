@@ -18,6 +18,7 @@ const FILES = [
   "404.html",
   "index.html",
   "instructions.md",
+  "CHANGELOG.md",
   "plan.html",
   "record.html",
   "editor.html",

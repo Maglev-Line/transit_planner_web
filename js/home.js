@@ -350,6 +350,73 @@
 
   loadMessages();
 
+  // ---------------- 更新日志 ----------------
+
+  const CHANGELOG_SEEN_KEY = "transit-planner-web.changelog-seen.v1";
+  const changelogState = { loaded: false, loading: false, latest: "" };
+
+  /** 最近一次查看过的版本标题：新版本上线后与它不同，点击图标前显示红点。 */
+  function readChangelogSeen() {
+    try { return localStorage.getItem(CHANGELOG_SEEN_KEY) || ""; } catch { return ""; }
+  }
+
+  function saveChangelogSeen(title) {
+    try { localStorage.setItem(CHANGELOG_SEEN_KEY, title); } catch { /* 隐私模式下忽略 */ }
+  }
+
+  function renderChangelogDot() {
+    const dot = $("changelog-dot");
+    const button = $("btn-changelog");
+    if (!dot || !button) return;
+    const hasUpdate = Boolean(changelogState.latest) && changelogState.latest !== readChangelogSeen();
+    dot.hidden = !hasUpdate;
+    button.title = hasUpdate ? "更新日志（有新内容）" : "更新日志";
+  }
+
+  /** 读取 CHANGELOG.md：新版本条目写在文件最上方，弹窗按原顺序呈现。 */
+  async function loadChangelog() {
+    if (changelogState.loaded || changelogState.loading) return;
+    const body = $("changelog-body");
+    if (!body) return;
+    changelogState.loading = true;
+    try {
+      if (!window.MarkdownPreview) throw new Error("Markdown 渲染器未加载");
+      const response = await fetch(new URL("CHANGELOG.md", document.baseURI), { cache: "no-cache" });
+      if (!response.ok) throw new Error(`读取更新日志失败（HTTP ${response.status}）`);
+      body.innerHTML = window.MarkdownPreview.render(await response.text());
+      changelogState.latest = body.querySelector("h2")?.textContent.trim() || "";
+      changelogState.loaded = true;
+      renderChangelogDot();
+    } catch (error) {
+      body.innerHTML = `<p class="hint">更新日志暂时无法加载：${esc(error.message || error)}</p>`;
+    } finally {
+      changelogState.loading = false;
+    }
+  }
+
+  async function openChangelog() {
+    showAnimatedDialog($("changelog-dialog"));
+    await loadChangelog();
+    if (!$("changelog-dialog").open || $("changelog-dialog").classList.contains("is-closing")) return;
+    if (changelogState.latest) {
+      saveChangelogSeen(changelogState.latest);
+      renderChangelogDot();
+    }
+  }
+
+  $("btn-changelog").addEventListener("click", openChangelog);
+  $("btn-changelog-close").addEventListener("click", () => closeAnimatedDialog($("changelog-dialog")));
+  $("btn-changelog-ok").addEventListener("click", () => closeAnimatedDialog($("changelog-dialog")));
+  $("changelog-dialog").addEventListener("click", (ev) => {
+    if (ev.target === $("changelog-dialog")) closeAnimatedDialog($("changelog-dialog"));
+  });
+  $("changelog-dialog").addEventListener("cancel", (ev) => {
+    ev.preventDefault();
+    closeAnimatedDialog($("changelog-dialog"));
+  });
+
+  loadChangelog();
+
   // ---------------- 线路数据工坊（先选城市） ----------------
 
   /** 进入数据工坊前先选城市：只加载所选城市的数据，避免误改其他城市。 */

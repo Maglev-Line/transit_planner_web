@@ -245,13 +245,15 @@ main.ed-main {
 .ed-svg .station .halo { fill: rgba(47, 111, 235, .14); stroke: var(--brand); stroke-width: 1.5; stroke-dasharray: 3 3; }
 .ed-svg .station.selected .node { stroke-width: 4; }
 .ed-svg .st-name {
-  font-size: 11.5px;
-  fill: var(--ink-2);
+  font-size: 14px;
+  font-weight: 700;
+  fill: var(--ink);
   text-anchor: end;
   cursor: pointer;
   user-select: none;
 }
 .ed-svg .station.selected .st-name { fill: var(--brand); font-weight: 700; }
+.ed-svg .track-arrow { pointer-events: none; }
 .ed-svg .insert { opacity: .25; cursor: pointer; transition: opacity .12s; }
 .ed-svg .insert circle { fill: #fff; stroke: #c4cede; stroke-dasharray: 3 2; }
 .ed-svg .insert .plus { stroke: var(--brand); stroke-width: 1.6; fill: none; stroke-linecap: round; }

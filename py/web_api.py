@@ -28,6 +28,7 @@ from transit_planner.core.models import (
     LineError,
     Step,
     Trip,
+    transfer_merge_clusters,
     type_display,
 )
 
@@ -81,13 +82,18 @@ def _direction_stops_detail(ln: Line) -> tuple[bool, list[dict]]:
         if served != plain:
             split = True
         served_set = set(served)
+        minutes = ln.minutes_list(direction.label)
         rows.append({
             "label": direction.label,
             "stops": [
                 {
                     "station": name,
-                    "minutes": round(engine.section_minutes(ln, name, served[i + 1]), 1)
-                    if i + 1 < len(served) else 0,
+                    "minutes": round(
+                        minutes[i] if i < len(minutes)
+                        else (engine.section_minutes(ln, name, served[i + 1])
+                              if i + 1 < len(served) else 0),
+                        1,
+                    ),
                 }
                 for i, name in enumerate(served)
             ],
@@ -448,14 +454,22 @@ def api_validate_city(doc_json: str) -> str:
             ):
                 errors.append(f"{label}所属系统「{ln.system}」未在 systems 中声明")
 
+            color2_dir = str(getattr(ln, "color2_dir", "") or "").strip()
+            if color2_dir not in ("", "h", "v"):
+                warnings.append(
+                    f"{label}的双色方向（color2_dir）只能是「h」（横向一段一色）"
+                    "或「v」（纵向上下分带）"
+                )
+
             if not isinstance(ln.stations, list):
                 errors.append(f"{label}站表（stations）必须是数组")
                 continue
             if len(ln.stations) < 2:
                 errors.append(f"{label}至少需要 2 个车站")
+            split_line = ln.direction_split
             if not isinstance(ln.travel_minutes, list):
                 errors.append(f"{label}区间时长（travel_minutes）必须是数组")
-            else:
+            elif not split_line:
                 closes_loop = (
                     getattr(ln, "ring", False)
                     and len(ln.stations) >= 2
@@ -473,6 +487,8 @@ def api_validate_city(doc_json: str) -> str:
                 else:
                     all_stations.add(station)
             for j, minutes in enumerate(ln.travel_minutes if isinstance(ln.travel_minutes, list) else [], 1):
+                if split_line:
+                    break
                 if not _is_number(minutes):
                     errors.append(f"{label}第 {j} 段时长不是数字")
                 elif minutes < 0:
@@ -521,6 +537,10 @@ def api_validate_city(doc_json: str) -> str:
             if ln.direction_stops:
                 direction_labels = {d.label for d in ln.directions}
                 station_order = {s: k for k, s in enumerate(ln.stations)}
+                raw_direction_minutes = data.get("direction_minutes")
+                if raw_direction_minutes is not None and not isinstance(raw_direction_minutes, dict):
+                    errors.append(f"{label}的分方向区间分钟（direction_minutes）必须是对象")
+                    raw_direction_minutes = None
                 for dir_label, stations in ln.direction_stops.items():
                     if dir_label not in direction_labels:
                         warnings.append(f"{label}的「{dir_label}」停靠站表没有对应的方向")
@@ -529,6 +549,27 @@ def api_validate_city(doc_json: str) -> str:
                     for station in stations:
                         if station not in station_order:
                             errors.append(f"{label}的「{dir_label}」停靠站「{station}」不在本站表内")
+                    raw_minutes = (raw_direction_minutes or {}).get(dir_label)
+                    if raw_minutes is None:
+                        if split_line and not ln.minutes_list(dir_label):
+                            warnings.append(
+                                f"{label}的「{dir_label}」缺少区间分钟（direction_minutes），"
+                                "将按总站表区间估算"
+                            )
+                        continue
+                    if not isinstance(raw_minutes, list):
+                        errors.append(f"{label}的「{dir_label}」区间分钟（direction_minutes）必须是数组")
+                        continue
+                    if len(raw_minutes) != len(stations) - 1:
+                        errors.append(
+                            f"{label}的「{dir_label}」区间分钟（direction_minutes）"
+                            f"长度应为 {len(stations) - 1}"
+                        )
+                    for j, value in enumerate(raw_minutes, 1):
+                        if not _is_number(value):
+                            errors.append(f"{label}的「{dir_label}」第 {j} 段时长不是数字")
+                        elif value < 0:
+                            errors.append(f"{label}的「{dir_label}」第 {j} 段时长为负数")
 
             stats["lines"] += 1
             stats["segments"] += max(0, len(ln.stations) - 1)
@@ -579,6 +620,11 @@ def api_validate_city(doc_json: str) -> str:
                         )
                 if not has_legacy_endpoint and len(explicit_systems) < 2:
                     errors.append(f"transfers 第 {gi} 组的端点必须跨越至少 2 个系统")
+            for members in transfer_merge_clusters(city.transfers):
+                labels = "、".join(str(index + 1) for index in members)
+                warnings.append(
+                    f"transfers 第 {labels} 组可合并为一组（共享端点且各端点分属不同系统）"
+                )
 
         raw_aliases = data.get("aliases", [])
         if not isinstance(raw_aliases, list):

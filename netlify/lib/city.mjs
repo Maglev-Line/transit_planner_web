@@ -34,6 +34,22 @@ export function sanitizeCityName(raw) {
   return { ok: true, name };
 }
 
+/** 上下行分离的线路只写双方向站表：没有总站表时按各方向停靠站表推导（去重、保持首次出现顺序）。 */
+function directionSplitStations(line) {
+  const stops = line?.direction_stops;
+  if (!stops || typeof stops !== "object" || Array.isArray(stops)) return null;
+  const union = [];
+  for (const stations of Object.values(stops)) {
+    if (!Array.isArray(stations)) continue;
+    for (const station of stations) {
+      if (typeof station !== "string" || !station.trim()) continue;
+      const name = station.trim();
+      if (!union.includes(name)) union.push(name);
+    }
+  }
+  return union.length >= 2 ? union : null;
+}
+
 /**
  * 校验一份城市 JSON 文档。
  * @param {unknown} doc
@@ -92,12 +108,13 @@ export function validateCityDoc(doc) {
   const nameSeen = new Set();
   const allStations = new Set();
 
-  doc.lines.forEach((line, i) => {
+  doc.lines.forEach((rawLine, i) => {
     const tag = `第 ${i + 1} 条线路`;
-    if (!line || typeof line !== "object" || Array.isArray(line)) {
+    if (!rawLine || typeof rawLine !== "object" || Array.isArray(rawLine)) {
       errors.push(`${tag}不是对象`);
       return;
     }
+    let line = rawLine;
     const id = typeof line.id === "string" ? line.id.trim() : "";
     const lineName = typeof line.name === "string" ? line.name.trim() : "";
     const label = lineName ? `「${lineName}」` : tag;
@@ -119,8 +136,13 @@ export function validateCityDoc(doc) {
     }
 
     if (!Array.isArray(line.stations)) {
-      errors.push(`${label}缺少站表（stations 必须是数组）`);
-      return;
+      // 上下行分离的线路只写双方向站表：没有总站表时由方向停靠站表推导
+      const derived = directionSplitStations(line);
+      if (!derived) {
+        errors.push(`${label}缺少站表（stations 必须是数组）`);
+        return;
+      }
+      line = { ...line, stations: derived };
     }
     if (line.stations.length < 2) errors.push(`${label}至少需要 2 个车站`);
     if (line.stations.length > MAX_STATIONS_PER_LINE) errors.push(`${label}车站数量超过上限（${MAX_STATIONS_PER_LINE}）`);
@@ -138,9 +160,10 @@ export function validateCityDoc(doc) {
     });
 
     const minutes = line.travel_minutes;
+    const directionSplit = !Array.isArray(rawLine.stations) && Array.isArray(line.stations);
     if (!Array.isArray(minutes)) {
-      errors.push(`${label}缺少区间时长（travel_minutes 必须是数组）`);
-    } else {
+      if (!directionSplit) errors.push(`${label}缺少区间时长（travel_minutes 必须是数组）`);
+    } else if (!directionSplit) {
       // 环线若首尾重复记录闭合站，站表长度比真实站数多 1，所需区间数仍是 n-1
       const closesLoop =
         line.ring === true && line.stations.length >= 2 && line.stations[0] === line.stations[line.stations.length - 1];
@@ -249,6 +272,10 @@ export function validateCityDoc(doc) {
         errors.push(`${label}的 direction_stops 必须是「方向 → 停靠站数组」对象`);
       } else {
         const stationSet = new Set(line.stations.filter((s) => typeof s === "string"));
+        const rawMinutes = line.direction_minutes;
+        if (rawMinutes != null && (typeof rawMinutes !== "object" || Array.isArray(rawMinutes))) {
+          errors.push(`${label}的 direction_minutes 必须是「方向 → 区间分钟数组」对象`);
+        }
         Object.entries(stops).forEach(([direction, stations]) => {
           if (!Array.isArray(stations)) {
             errors.push(`${label}的「${direction}」停靠站必须是数组`);
@@ -262,6 +289,22 @@ export function validateCityDoc(doc) {
               errors.push(`${label}的「${direction}」停靠站名称不能为空`);
             } else if (!stationSet.has(station.trim())) {
               errors.push(`${label}的「${direction}」停靠站「${station}」不在本站表内`);
+            }
+          });
+          const minutes = rawMinutes && typeof rawMinutes === "object" ? rawMinutes[direction] : undefined;
+          if (minutes == null) return;
+          if (!Array.isArray(minutes)) {
+            errors.push(`${label}的「${direction}」区间分钟必须是数组`);
+            return;
+          }
+          if (minutes.length !== stations.length - 1) {
+            errors.push(`${label}的「${direction}」区间分钟长度应为 ${Math.max(0, stations.length - 1)}`);
+          }
+          minutes.forEach((value, j) => {
+            if (typeof value !== "number" || !Number.isFinite(value)) {
+              errors.push(`${label}的「${direction}」第 ${j + 1} 段时长不是数字`);
+            } else if (value < 0) {
+              errors.push(`${label}的「${direction}」第 ${j + 1} 段时长为负数`);
             }
           });
         });

@@ -131,7 +131,19 @@ def step_is_transfer(city: City | None, prev_arrival: str | None, step: Step,
 
 
 def direction_sign(line: Line, direction: Direction) -> int:
-    """返回乘车方向沿站表的走向：+1 升序，-1 降序（环线按 reverse 决定）。"""
+    """返回乘车方向沿站表的走向：+1 升序，-1 降序（环线按 reverse 决定）。
+
+    方向自带停靠站表时（上下行分离），第一个有站表的方向视为正向，
+    其余方向视为反向；站表按各自的行车顺序记录，不再依赖总站表的终点位置。
+    """
+    if line.direction_stops:
+        own = line.stop_list(direction.label)
+        if own:
+            first = next(
+                (item for item in line.directions if line.stop_list(item.label)),
+                None,
+            )
+            return 1 if first is not None and direction.label == first.label else -1
     if direction.terminal is not None:
         idx = line.station_index(direction.terminal)
         return 1 if idx == len(line.stations) - 1 else -1
@@ -194,6 +206,16 @@ def section_minutes(line: Line, a: str, b: str) -> float:
     i, j = line.station_index(a), line.station_index(b)
     lo, hi = min(i, j), max(i, j)
     return sum(line.travel_minutes[k] for k in range(lo, hi))
+
+
+def stops_section_minutes(line: Line, direction: Direction, stops: list[str],
+                          from_i: int, to_i: int) -> float:
+    """方向停靠站表内两站之间的运行分钟：优先用该方向的区间分钟，缺失时退回总站表。"""
+    lo, hi = (from_i, to_i) if from_i < to_i else (to_i, from_i)
+    minutes = line.minutes_list(direction.label)
+    if len(minutes) >= hi:
+        return sum(minutes[lo:hi])
+    return section_minutes(line, stops[lo], stops[hi])
 
 
 def express_section_minutes(line: Line, svc, a: str, b: str) -> float:
@@ -274,7 +296,7 @@ def compute_step(line: Line, direction: Direction, from_station: str, to_station
         to_i = own_stops.index(to_station)
         if from_i == to_i:
             raise LineError("起点与终点相同")
-        minutes = section_minutes(line, from_station, to_station)
+        minutes = stops_section_minutes(line, direction, own_stops, from_i, to_i)
         stops = own_stops[from_i:to_i + 1] if from_i < to_i else list(reversed(own_stops[to_i:from_i + 1]))
         return stops, minutes
     else:
@@ -446,6 +468,12 @@ def pick_direction(line: Line, from_station: str, to_station: str,
             continue
     if not candidates:
         return None
+    # 方向自带停靠站表时：该方向站表内的行车顺序就是行进方向，据此判断
+    for d in candidates:
+        own = line.stop_list(d.label)
+        if own and from_station in own and to_station in own:
+            if own.index(from_station) < own.index(to_station):
+                return d
     ascending = to_idx > from_idx
     for d in candidates:
         try:

@@ -1039,6 +1039,7 @@
       "type": "suburban",
       "color": "#000000",
       "color2": "#FFFFFF",
+      "color2_dir": "h",
       "operator": "",
       "stations": [
         "宁波",
@@ -1083,6 +1084,10 @@
       {
         "station": "杭州",
         "system": "国家铁路系统"
+      },
+      {
+        "station": "城站火车站",
+        "system": "水上巴士系统"
       }
     ],
     [
@@ -1113,12 +1118,6 @@
       {
         "station": "杭州南",
         "system": "国家铁路系统"
-      }
-    ],
-    [
-      {
-        "station": "火车南站",
-        "system": "地铁系统"
       },
       {
         "station": "杭州南",
@@ -1206,26 +1205,6 @@
       },
       {
         "station": "万安桥",
-        "system": "地铁系统"
-      }
-    ],
-    [
-      {
-        "station": "城站火车站",
-        "system": "水上巴士系统"
-      },
-      {
-        "station": "杭州",
-        "system": "国家铁路系统"
-      }
-    ],
-    [
-      {
-        "station": "城站火车站",
-        "system": "水上巴士系统"
-      },
-      {
-        "station": "城站",
         "system": "地铁系统"
       }
     ]

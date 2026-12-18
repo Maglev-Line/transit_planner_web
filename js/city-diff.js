@@ -8,6 +8,8 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const safeColor = (c) => (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(c || "")) ? c : "#888888");
   const SEP = "\u0000";
+  /** 双色方向的显示文字：空/纵向 = 上下分带，h = 沿线路一段一色。 */
+  const color2DirLabel = (value) => (String(value || "").toLowerCase() === "h" ? "横向（一段一色）" : "纵向（上下分带）");
 
   const LINE_FIELDS = [
     ["name", "线路名称"],
@@ -16,6 +18,7 @@
     ["type", "交通类型"],
     ["color", "主色"],
     ["color2", "副色"],
+    ["color2_dir", "双色方向"],
     ["operator", "运营方"],
     ["headway_rush", "高峰间隔"],
     ["headway_normal", "平峰间隔"],
@@ -145,7 +148,12 @@
       LINE_FIELDS.forEach(([key, label]) => {
         const a = JSON.stringify(prev[key] ?? "");
         const b = JSON.stringify(line[key] ?? "");
-        if (a !== b) fields.push({ label, before: String(prev[key] ?? "—"), after: String(line[key] ?? "—") });
+        if (a === b) return;
+        if (key === "color2_dir") {
+          fields.push({ label, before: color2DirLabel(prev[key]), after: color2DirLabel(line[key]) });
+          return;
+        }
+        fields.push({ label, before: String(prev[key] ?? "—"), after: String(line[key] ?? "—") });
       });
       const stations = diffStations(prev.stations, line.stations);
       const minutes = diffMinutes(prev, line);

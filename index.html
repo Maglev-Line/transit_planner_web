@@ -18,6 +18,10 @@
         <span class="home-icon ico ico-mono" style="--icon: url('assets/icons/bell.svg')" aria-hidden="true"></span>
         <span class="message-badge" id="message-badge" hidden>0</span>
       </button>
+      <button type="button" class="home-icon-btn" id="btn-changelog" title="更新日志" aria-label="更新日志" aria-haspopup="dialog">
+        <span class="home-icon ico ico-mono" style="--icon: url('assets/icons/history.svg')" aria-hidden="true"></span>
+        <span class="changelog-dot" id="changelog-dot" hidden aria-hidden="true"></span>
+      </button>
       <button type="button" class="home-icon-btn" id="btn-guide" title="使用说明" aria-label="使用说明" aria-haspopup="dialog">
         <span class="home-icon ico ico-mono" style="--icon: url('assets/icons/book-open.svg')" aria-hidden="true"></span>
       </button>
@@ -122,6 +126,24 @@
       <span class="hint">全站站信由管理员发布；审核结果站信发送到提交时使用的浏览器。</span>
       <div class="spacer"></div>
       <button type="button" class="primary" id="btn-messages-ok">知道了</button>
+    </div>
+  </dialog>
+
+  <!-- 更新日志弹窗 -->
+  <dialog id="changelog-dialog" class="notice ann-dialog">
+    <div class="modal-head">
+      <h3>更新日志</h3>
+      <span class="hint">按发布时间倒序，最新在最上方</span>
+      <div class="spacer"></div>
+      <button type="button" class="ghost" id="btn-changelog-close" title="关闭">✕</button>
+    </div>
+    <div class="modal-body changelog-body readme-markdown" id="changelog-body" aria-live="polite">
+      <p class="hint">正在加载更新日志…</p>
+    </div>
+    <div class="modal-foot">
+      <span class="hint">图标右上角红点表示有尚未查看的更新。</span>
+      <div class="spacer"></div>
+      <button type="button" class="primary" id="btn-changelog-ok">知道了</button>
     </div>
   </dialog>
 

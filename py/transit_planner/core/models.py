@@ -142,6 +142,7 @@ class Line:
     type: str = TYPE_METRO
     color: str = "#888888"
     color2: str = ""        # 副色（双色标志色，如国铁黑白、上海磁浮）
+    color2_dir: str = ""    # 双色方向：空/纵向＝上下两条平行色带；h＝横向沿线路一段一色交替
     operator: str = ""
     stations: list[str] = field(default_factory=list)
     travel_minutes: list[float] = field(default_factory=list)
@@ -157,6 +158,9 @@ class Line:
     # 上下行停靠站不一致：方向 label -> 该方向的停靠站表（按该方向的行车顺序）。
     # 未列出的车站表示该方向不服务（跳站），因此也能表达上下行完全分离的情形；
     # 未声明该字段的方向按线路站表停靠全部车站。
+    direction_minutes: dict[str, list[float]] = field(default_factory=dict)
+    # 上下行分离的线路只写双方向站表（direction_stops）与各方向区间分钟（direction_minutes），
+    # 不写总站表 stations / travel_minutes；后者由 from_dict 按方向站表推导，仅供站名检索等通用逻辑使用。
 
     def __post_init__(self) -> None:
         if not self.directions and len(self.stations) >= 2:
@@ -223,6 +227,19 @@ class Line:
         stops = self.direction_stops.get(direction_label) or []
         return [s for s in stops if s in self.stations]
 
+    def minutes_list(self, direction_label: str) -> list[float]:
+        """某方向自己的区间运行分钟（长度 = 该方向停靠站数 - 1）；未声明时返回空列表。"""
+        minutes = self.direction_minutes.get(direction_label) or []
+        return [float(value) for value in minutes]
+
+    @property
+    def direction_split(self) -> bool:
+        """是否按「仅双方向站表」记录：每个方向都有自己的停靠站表（上下行分离）。"""
+        if not self.direction_stops:
+            return False
+        labels = [direction.label for direction in self.directions]
+        return bool(labels) and all(self.direction_stops.get(label) for label in labels)
+
     def skipped_stations(self, direction_label: str) -> list[str]:
         """某方向不服务的车站（上下行停靠站不一致时使用）。"""
         stops = self.stop_list(direction_label)
@@ -235,12 +252,19 @@ class Line:
         d = asdict(self)
         if not d.get("direction_stops"):
             d.pop("direction_stops", None)
+        if not d.get("direction_minutes"):
+            d.pop("direction_minutes", None)
+        if self.direction_split:
+            # 上下行分离：数据里只保留双方向站表与分段分钟，不重复写总站表
+            d.pop("stations", None)
+            d.pop("travel_minutes", None)
         return d
 
     @classmethod
     def from_dict(cls, data: dict) -> "Line":
         data = dict(data)
-        data["directions"] = [Direction(**x) for x in data.get("directions", [])]
+        directions = [Direction(**x) for x in data.get("directions", [])]
+        data["directions"] = directions
         express = data.get("express")
         known = {f.name for f in dc_fields(ExpressService)}
         data["express"] = [
@@ -249,7 +273,14 @@ class Line:
             for x in (express if isinstance(express, list) else [])
             if isinstance(x, (dict, ExpressService))
         ]
-        data["direction_stops"] = cls._read_direction_stops(data)
+        stops = cls._read_direction_stops(data)
+        data["direction_stops"] = stops
+        minutes = cls._read_direction_minutes(data, stops)
+        data["direction_minutes"] = minutes
+        if stops and len([str(s) for s in (data.get("stations") or []) if str(s).strip()]) < 2:
+            stations, travel = cls._derive_station_table(stops, minutes, directions)
+            data["stations"] = stations
+            data["travel_minutes"] = travel
         return cls(**data)
 
     @staticmethod
@@ -278,6 +309,67 @@ class Line:
                 if remaining:
                     stops[str(label)] = remaining
         return stops
+
+    @staticmethod
+    def _read_direction_minutes(data: dict, stops: dict[str, list[str]]) -> dict[str, list[float]]:
+        """读取各方向区间分钟；长度超出该方向停靠站数 - 1 的部分会被截掉。"""
+        raw = data.get("direction_minutes")
+        if not isinstance(raw, dict):
+            return {}
+        minutes: dict[str, list[float]] = {}
+        for label, value in raw.items():
+            if not isinstance(value, list):
+                continue
+            limit = max(0, len(stops.get(str(label), [])) - 1) or len(value)
+            cleaned: list[float] = []
+            for item in value[:limit]:
+                number = float(item) if isinstance(item, (int, float)) and not isinstance(item, bool) else 0.0
+                cleaned.append(max(0.0, number))
+            if cleaned:
+                minutes[str(label)] = cleaned
+        return minutes
+
+    @staticmethod
+    def _derive_station_table(
+        stops: dict[str, list[str]],
+        minutes: dict[str, list[float]],
+        directions: list[Direction],
+    ) -> tuple[list[str], list[float]]:
+        """由双方向站表拼出总站表与区间分钟（只用于站名检索等通用逻辑）。
+
+        首个方向的站表保持原顺序且终点仍在末尾（方向判定依赖终点位置），
+        其它方向的独有车站插在末尾之前；区间分钟优先取相邻两站在某方向上的实际分钟。
+        """
+        ordered_labels = [d.label for d in directions if d.label in stops]
+        ordered_labels += [label for label in stops if label not in ordered_labels]
+        if not ordered_labels:
+            return [], []
+        primary = stops[ordered_labels[0]]
+        union = list(primary)
+        for label in ordered_labels[1:]:
+            for station in stops[label]:
+                if station not in union:
+                    union.append(station)
+        if len(union) >= 2 and len(primary) >= 2 and union[-1] != primary[-1]:
+            # 终点仍在末尾：把其它方向的独有站插到末尾之前
+            union.remove(primary[-1])
+            union.append(primary[-1])
+        travel: list[float] = []
+        for index in range(len(union) - 1):
+            a, b = union[index], union[index + 1]
+            value = None
+            for label in ordered_labels:
+                names = stops[label]
+                if a not in names:
+                    continue
+                position = names.index(a)
+                if position + 1 < len(names) and names[position + 1] == b:
+                    section = minutes.get(label) or []
+                    if position < len(section):
+                        value = section[position]
+                        break
+            travel.append(float(value) if value is not None else 3.0)
+        return union, travel
 
 
 @dataclass
@@ -447,6 +539,80 @@ class TransferEndpoint:
     legacy: bool = False
 
 
+def transfer_merge_clusters(groups: list[list[TransferEndpoint]]) -> list[list[int]]:
+    """找出可以合并的转乘组，返回每簇包含的原组下标（0 基，升序）。
+
+    合并条件：两组共享至少一个端点（系统 + 站名），且合并后每个端点分属不同系统。
+    因此「A-B、B-C 且三端系统互异」会合并成一组，而「A-B、A-C 且 B、C 同系统」不合并。
+    """
+    entries = []
+    for index, group in enumerate(groups):
+        clean = bool(group) and all(
+            endpoint.system and not endpoint.legacy for endpoint in group
+        )
+        entries.append({
+            "members": [index],
+            "keys": [(endpoint.system, endpoint.station) for endpoint in group] if clean else [],
+            "systems": [endpoint.system for endpoint in group] if clean else [],
+            "open": clean,
+        })
+    merged_any = True
+    while merged_any:
+        merged_any = False
+        for i, entry in enumerate(entries):
+            if not entry["open"]:
+                continue
+            for j in range(i + 1, len(entries)):
+                other = entries[j]
+                if not other["open"] or not set(entry["keys"]) & set(other["keys"]):
+                    continue
+                keys = entry["keys"] + [key for key in other["keys"] if key not in entry["keys"]]
+                systems = [system for system, _ in keys]
+                if len(set(systems)) != len(systems):
+                    continue
+                entry["keys"] = keys
+                entry["systems"] = systems
+                entry["members"] = entry["members"] + other["members"]
+                other.update({"members": [], "keys": [], "systems": [], "open": False})
+                merged_any = True
+    return [sorted(entry["members"]) for entry in entries if len(entry["members"]) > 1]
+
+
+def merge_transfer_groups(
+    groups: list[list[TransferEndpoint]],
+) -> list[list[TransferEndpoint]]:
+    """按 transfer_merge_clusters 的判定合并转乘组（端点按首次出现的顺序去重）。"""
+    clusters = transfer_merge_clusters(groups)
+    if not clusters:
+        return [list(group) for group in groups]
+    cluster_of: dict[int, int] = {}
+    merged_endpoints: dict[int, list[TransferEndpoint]] = {}
+    for number, members in enumerate(clusters):
+        endpoints: list[TransferEndpoint] = []
+        for member in members:
+            for endpoint in groups[member]:
+                if not any(
+                    item.station == endpoint.station
+                    and item.system == endpoint.system
+                    and item.legacy == endpoint.legacy
+                    for item in endpoints
+                ):
+                    endpoints.append(endpoint)
+        merged_endpoints[number] = endpoints
+        for member in members:
+            cluster_of[member] = number
+    out: list[list[TransferEndpoint]] = []
+    emitted: set[int] = set()
+    for index, group in enumerate(groups):
+        number = cluster_of.get(index)
+        if number is None:
+            out.append(list(group))
+        elif number not in emitted:
+            emitted.add(number)
+            out.append(merged_endpoints[number])
+    return out
+
+
 def merge_lines(first: Line, second: Line) -> Line:
     """合并同一条线路的两份数据：站点数据更完整的一方优先，缺失字段由另一方补齐。"""
     primary, secondary = (
@@ -463,6 +629,7 @@ def merge_lines(first: Line, second: Line) -> Line:
         type=primary.type or secondary.type,
         color=color,
         color2=primary.color2 or secondary.color2,
+        color2_dir=primary.color2_dir or secondary.color2_dir,
         operator=primary.operator or secondary.operator,
         stations=list(primary.stations),
         travel_minutes=list(primary.travel_minutes),
@@ -473,6 +640,8 @@ def merge_lines(first: Line, second: Line) -> Line:
         ring=primary.ring or secondary.ring,
         directions=list(primary.directions) or list(secondary.directions),
         express=list(primary.express) or list(secondary.express),
+        direction_stops=dict(primary.direction_stops or secondary.direction_stops),
+        direction_minutes=dict(primary.direction_minutes or secondary.direction_minutes),
     )
 
 
@@ -488,7 +657,17 @@ class CityLibrary:
         "上海-苏州": ("上海", "苏州"),
         "杭州-绍兴": ("杭州", "绍兴"),
         "广州-佛山": ("广州", "佛山"),
+        "深圳-香港": ("深圳", "香港"),
         "珠江三角洲": ("广州", "深圳", "佛山", "东莞"),
+    }
+
+    # 同城组合的跨城转乘站对：按「城市, 系统, 站名」声明两端，
+    # 合并时系统名自动加上城市前缀（与线路系统的隔离方式一致）。
+    COMBINED_TRANSFERS: dict[str, list[list[tuple[str, str, str]]]] = {
+        "深圳-香港": [
+            [("香港", "地铁系统", "落馬洲"), ("深圳", "地铁系统", "福田口岸")],
+            [("香港", "地铁系统", "羅湖"), ("深圳", "地铁系统", "罗湖")],
+        ],
     }
 
     # 同城组合中允许跨城市共用的同名车站由参与城市的数据文件声明
@@ -501,12 +680,15 @@ class CityLibrary:
         # 南京都市圈跨市线路（宁马线 / 宁滁线）与南京线网共用同一份数据
         "马鞍山": "南京",
         "滁州": "南京",
+        # 资阳（S3 号线）与成都线网共用同一份数据
+        "资阳": "成都",
     }
 
     # 共用文件的城市视图：该城市关注的线路排在线路库最前（其余仍按文件顺序）
     CITY_LINE_PRIORITY: dict[str, tuple[str, ...]] = {
         "马鞍山": ("nj_s2",),
         "滁州": ("nj_s4",),
+        "资阳": ("cd_s3",),
     }
 
     # 共用文件中线路的归属：按线路 ID 前缀区分，用于分别保存各城市的改动
@@ -810,6 +992,18 @@ class CityLibrary:
                     if endpoint not in endpoints:
                         endpoints.append(endpoint)
             if len({endpoint.system for endpoint in endpoints}) > 1 and endpoints not in merged.transfers:
+                merged.transfers.append(endpoints)
+        for pair in self.COMBINED_TRANSFERS.get(key, []):
+            endpoints = []
+            for city_name, system, station in pair:
+                targets = line_system_targets.get((city_name, system), set())
+                resolved = next(iter(targets)) if len(targets) == 1 else f"{city_name}::{system}"
+                qualified = qualified_names.get(station) or set()
+                name = next(iter(qualified)) if len(qualified) == 1 else station
+                endpoint = TransferEndpoint(station=name, system=resolved)
+                if endpoint not in endpoints:
+                    endpoints.append(endpoint)
+            if len(endpoints) > 1 and endpoints not in merged.transfers:
                 merged.transfers.append(endpoints)
         merged.station_systems = self._merge_station_systems(parts, qualified_names)
         expanded = self.with_through_services(merged)

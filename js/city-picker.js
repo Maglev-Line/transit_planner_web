@@ -33,6 +33,8 @@
     苏州: "suzhou",
     滁州: "chuzhou",
     重庆: "chongqing",
+    成都: "chengdu",
+    资阳: "ziyang",
   };
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({

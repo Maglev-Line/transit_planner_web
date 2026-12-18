@@ -1983,6 +1983,7 @@
       "type": "national_rail",
       "color": "#1A1A1A",
       "color2": "#FFFFFF",
+      "color2_dir": "h",
       "operator": "中国铁路上海局",
       "stations": [
         "上海南",
@@ -2343,6 +2344,10 @@
       {
         "station": "上海南",
         "system": "金山铁路系统"
+      },
+      {
+        "system": "国家铁路系统",
+        "station": "上海南"
       }
     ],
     [
@@ -2363,16 +2368,6 @@
       {
         "system": "国家铁路系统",
         "station": "上海"
-      }
-    ],
-    [
-      {
-        "system": "地铁系统",
-        "station": "上海南站"
-      },
-      {
-        "system": "国家铁路系统",
-        "station": "上海南"
       }
     ],
     [

@@ -312,9 +312,68 @@
     return out;
   }
 
-  const LINE_KEYS = ["id", "name", "short_name", "type", "color", "color2", "operator",
-    "stations", "travel_minutes", "headway_rush", "headway_normal", "first_train",
-    "last_train", "ring", "directions", "express", "system", "direction_stops"];
+  /** 各方向区间分钟：方向 label -> 分钟数组（长度＝该方向停靠站数 - 1）。 */
+  function readDirectionMinutes(data, stops) {
+    const raw = data.direction_minutes;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out = {};
+    for (const label of Object.keys(raw)) {
+      const value = raw[label];
+      if (!Array.isArray(value)) continue;
+      const limit = Math.max(0, (stops[String(label)] || []).length - 1) || value.length;
+      const cleaned = value.slice(0, limit).map((item) => (
+        isNumber(item) ? Math.max(0, Number(item)) : 0
+      ));
+      if (cleaned.length) out[String(label)] = cleaned;
+    }
+    return out;
+  }
+
+  /**
+   * 只写了双方向站表时，拼出总站表与区间分钟（仅供站名检索等通用逻辑使用）。
+   * 首个方向的站表保持原顺序且终点仍在末尾（方向判定依赖终点位置），
+   * 其它方向的独有车站插在末尾之前；区间分钟优先取相邻两站在某方向上的实际分钟。
+   */
+  function deriveStationTable(stops, minutes, directions) {
+    const orderedLabels = (directions || []).map((d) => d.label).filter((label) => stops[label]);
+    for (const label of Object.keys(stops)) {
+      if (!orderedLabels.includes(label)) orderedLabels.push(label);
+    }
+    if (!orderedLabels.length) return { stations: [], travel_minutes: [] };
+    const primary = stops[orderedLabels[0]];
+    const union = primary.slice();
+    for (const label of orderedLabels.slice(1)) {
+      for (const station of stops[label]) {
+        if (!union.includes(station)) union.push(station);
+      }
+    }
+    const primaryLast = primary[primary.length - 1];
+    if (union.length >= 2 && primary.length >= 2 && union[union.length - 1] !== primaryLast) {
+      const at = union.indexOf(primaryLast);
+      union.splice(at, 1);
+      union.push(primaryLast);
+    }
+    const travel = [];
+    for (let i = 0; i < union.length - 1; i += 1) {
+      const a = union[i];
+      const b = union[i + 1];
+      let value = null;
+      for (const label of orderedLabels) {
+        const names = stops[label];
+        const position = names.indexOf(a);
+        if (position < 0 || names[position + 1] !== b) continue;
+        const section = minutes[label] || [];
+        if (position < section.length) { value = section[position]; break; }
+      }
+      travel.push(value === null ? 3 : Number(value));
+    }
+    return { stations: union, travel_minutes: travel };
+  }
+
+  const LINE_KEYS = ["id", "name", "short_name", "type", "color", "color2", "color2_dir",
+    "operator", "stations", "travel_minutes", "headway_rush", "headway_normal", "first_train",
+    "last_train", "ring", "directions", "express", "system", "direction_stops",
+    "direction_minutes"];
 
   class Line {
     /** 一条线路。stations 为有序站表，travel_minutes[i] 为 stations[i]->stations[i+1] 的时长(分钟)。 */
@@ -325,6 +384,7 @@
       type = TYPE_METRO,
       color = "#888888",
       color2 = "",
+      color2_dir = "",
       operator = "",
       stations = [],
       travel_minutes = [],
@@ -337,6 +397,7 @@
       express = [],
       system = "",
       direction_stops = {},
+      direction_minutes = {},
     } = {}) {
       this.id = id;
       this.name = name;
@@ -344,6 +405,7 @@
       this.type = type;
       this.color = color;
       this.color2 = color2;
+      this.color2_dir = color2_dir;
       this.operator = operator;
       this.stations = Array.isArray(stations) ? stations : [];
       this.travel_minutes = Array.isArray(travel_minutes) ? travel_minutes : [];
@@ -357,6 +419,8 @@
       this.system = system;
       this.direction_stops = direction_stops && typeof direction_stops === "object"
         ? direction_stops : {};
+      this.direction_minutes = direction_minutes && typeof direction_minutes === "object"
+        ? direction_minutes : {};
 
       if (!this.directions.length && this.stations.length >= 2) {
         const first = this.stations[0];
@@ -427,6 +491,22 @@
       return stops.filter((station) => this.stations.includes(station));
     }
 
+    /** 某方向自己的区间运行分钟（长度 = 该方向停靠站数 - 1）；未声明时返回空数组。 */
+    minutesList(directionLabel) {
+      const minutes = this.direction_minutes ? this.direction_minutes[directionLabel] : null;
+      if (!Array.isArray(minutes)) return [];
+      return minutes.map((value) => Number(value));
+    }
+
+    /** 是否按「仅双方向站表」记录：每个方向都有自己的停靠站表（上下行分离）。 */
+    get directionSplit() {
+      if (!this.direction_stops || !Object.keys(this.direction_stops).length) return false;
+      const labels = this.directions.map((direction) => direction.label);
+      return labels.length > 0 && labels.every((label) => (
+        Array.isArray(this.direction_stops[label]) && this.direction_stops[label].length > 0
+      ));
+    }
+
     /** 某方向不服务的车站（上下行停靠站不一致时使用）。 */
     skippedStations(directionLabel) {
       const stops = this.stopList(directionLabel);
@@ -443,6 +523,7 @@
         type: this.type,
         color: this.color,
         color2: this.color2,
+        color2_dir: this.color2_dir,
         operator: this.operator,
         stations: this.stations.slice(),
         travel_minutes: this.travel_minutes.slice(),
@@ -460,6 +541,14 @@
       if (this.direction_stops && Object.keys(this.direction_stops).length) {
         d.direction_stops = this.direction_stops;
       }
+      if (this.direction_minutes && Object.keys(this.direction_minutes).length) {
+        d.direction_minutes = this.direction_minutes;
+      }
+      if (this.directionSplit) {
+        // 上下行分离：数据里只保留双方向站表与分段分钟，不重复写总站表
+        delete d.stations;
+        delete d.travel_minutes;
+      }
       return d;
     }
 
@@ -475,6 +564,16 @@
         .filter((item) => item && typeof item === "object")
         .map((item) => (item instanceof ExpressService ? item : ExpressService.fromDict(item)));
       source.direction_stops = readDirectionStops(source);
+      source.direction_minutes = readDirectionMinutes(source, source.direction_stops);
+      const rawStations = (Array.isArray(source.stations) ? source.stations : [])
+        .map((s) => String(s)).filter((s) => s.trim() !== "");
+      if (Object.keys(source.direction_stops).length && rawStations.length < 2) {
+        const derived = deriveStationTable(
+          source.direction_stops, source.direction_minutes, source.directions,
+        );
+        source.stations = derived.stations;
+        source.travel_minutes = derived.travel_minutes;
+      }
       return new Line(source);
     }
   }
@@ -533,6 +632,90 @@
   function sameEndpointGroup(a, b) {
     if (a.length !== b.length) return false;
     return a.every((endpoint, index) => endpoint.equals(b[index]));
+  }
+
+  /**
+   * 找出可以合并的转乘组，返回每簇包含的原组下标（0 基，升序）。
+   *
+   * 合并条件：两组共享至少一个端点（系统 + 站名），且合并后每个端点分属不同系统。
+   * 因此「A-B、B-C 且三端系统互异」会合并成一组，而「A-B、A-C 且 B、C 同系统」不合并。
+   */
+  function transferMergeClusters(groups) {
+    const entries = (Array.isArray(groups) ? groups : []).map((group, index) => {
+      const list = Array.isArray(group) ? group : [];
+      const clean = list.length > 0 && list.every((endpoint) => (
+        endpoint && endpoint.system && !endpoint.legacy
+      ));
+      return {
+        members: [index],
+        keys: clean ? list.map((endpoint) => [endpoint.system, endpoint.station]) : [],
+        open: clean,
+      };
+    });
+    const keyOf = (key) => `${key[0]}\u0000${key[1]}`;
+    let mergedAny = true;
+    while (mergedAny) {
+      mergedAny = false;
+      for (let i = 0; i < entries.length; i += 1) {
+        const entry = entries[i];
+        if (!entry.open) continue;
+        for (let j = i + 1; j < entries.length; j += 1) {
+          const other = entries[j];
+          if (!other.open) continue;
+          const mine = new Set(entry.keys.map(keyOf));
+          if (!other.keys.some((key) => mine.has(keyOf(key)))) continue;
+          const keys = entry.keys.slice();
+          for (const key of other.keys) {
+            if (!keys.some((item) => keyOf(item) === keyOf(key))) keys.push(key);
+          }
+          const systems = keys.map((key) => key[0]);
+          if (new Set(systems).size !== systems.length) continue;
+          entry.keys = keys;
+          entry.members = entry.members.concat(other.members);
+          other.members = [];
+          other.keys = [];
+          other.open = false;
+          mergedAny = true;
+        }
+      }
+    }
+    return entries.filter((entry) => entry.members.length > 1)
+      .map((entry) => entry.members.slice().sort((a, b) => a - b));
+  }
+
+  /** 按 transferMergeClusters 的判定合并转乘组（端点按首次出现的顺序去重）。 */
+  function mergeTransferGroups(groups) {
+    const list = Array.isArray(groups) ? groups : [];
+    const clusters = transferMergeClusters(list);
+    if (!clusters.length) return list.map((group) => (Array.isArray(group) ? group.slice() : []));
+    const clusterOf = new Map();
+    const mergedEndpoints = new Map();
+    clusters.forEach((members, number) => {
+      const endpoints = [];
+      for (const member of members) {
+        for (const endpoint of list[member] || []) {
+          if (!endpoints.some((item) => item.station === endpoint.station
+            && item.system === endpoint.system
+            && item.legacy === endpoint.legacy)) {
+            endpoints.push(endpoint);
+          }
+        }
+      }
+      mergedEndpoints.set(number, endpoints);
+      for (const member of members) clusterOf.set(member, number);
+    });
+    const out = [];
+    const emitted = new Set();
+    list.forEach((group, index) => {
+      const number = clusterOf.get(index);
+      if (number === undefined) {
+        out.push(Array.isArray(group) ? group.slice() : []);
+      } else if (!emitted.has(number)) {
+        emitted.add(number);
+        out.push(mergedEndpoints.get(number));
+      }
+    });
+    return out;
   }
 
   class City {
@@ -696,6 +879,7 @@
       type: primary.type || secondary.type,
       color,
       color2: primary.color2 || secondary.color2,
+      color2_dir: primary.color2_dir || secondary.color2_dir,
       operator: primary.operator || secondary.operator,
       stations: primary.stations.slice(),
       travel_minutes: primary.travel_minutes.slice(),
@@ -706,6 +890,10 @@
       ring: primary.ring || secondary.ring,
       directions: primary.directions.length ? primary.directions.slice() : secondary.directions.slice(),
       express: primary.express.length ? primary.express.slice() : secondary.express.slice(),
+      direction_stops: primary.direction_stops && Object.keys(primary.direction_stops).length
+        ? primary.direction_stops : (secondary.direction_stops || {}),
+      direction_minutes: primary.direction_minutes && Object.keys(primary.direction_minutes).length
+        ? primary.direction_minutes : (secondary.direction_minutes || {}),
     });
   }
 
@@ -1093,6 +1281,24 @@
         }
       }
 
+      for (const pair of CityLibrary.COMBINED_TRANSFERS[key] || []) {
+        const endpoints = [];
+        for (const [cityName, system, station] of pair) {
+          const targets = lineSystemTargets.get(`${cityName}\u0000${system}`);
+          const resolved = targets && targets.size === 1 ? [...targets][0] : `${cityName}::${system}`;
+          const qualified = qualifiedNames.get(station);
+          const name = qualified && qualified.size === 1 ? [...qualified][0] : station;
+          const endpoint = new TransferEndpoint({ station: name, system: resolved });
+          if (!endpoints.some((item) => item.station === endpoint.station
+            && item.system === endpoint.system)) {
+            endpoints.push(endpoint);
+          }
+        }
+        if (endpoints.length > 1 && !merged.transfers.some((item) => sameEndpointGroup(item, endpoints))) {
+          merged.transfers.push(endpoints);
+        }
+      }
+
       merged.station_systems = CityLibrary._mergeStationSystems(parts, qualifiedNames);
       const expanded = CityLibrary.withThroughServices(merged);
       for (const [lineId, owner] of throughOwners) {
@@ -1132,7 +1338,16 @@
     "上海-苏州": ["上海", "苏州"],
     "杭州-绍兴": ["杭州", "绍兴"],
     "广州-佛山": ["广州", "佛山"],
+    "深圳-香港": ["深圳", "香港"],
     "珠江三角洲": ["广州", "深圳", "佛山", "东莞"],
+  };
+
+  /** 同城组合的跨城转乘站对：按「城市, 系统, 站名」声明两端，合并时系统名自动加上城市前缀 */
+  CityLibrary.COMBINED_TRANSFERS = {
+    "深圳-香港": [
+      [["香港", "地铁系统", "落馬洲"], ["深圳", "地铁系统", "福田口岸"]],
+      [["香港", "地铁系统", "羅湖"], ["深圳", "地铁系统", "罗湖"]],
+    ],
   };
 
   /** 多城共用一份线路库文件：城市名 -> 数据文件 stem */
@@ -1141,12 +1356,14 @@
     "佛山": "广州-佛山",
     "马鞍山": "南京",
     "滁州": "南京",
+    "资阳": "成都",
   };
 
   /** 共用文件的城市视图：该城市关注的线路排在线路库最前（其余仍按文件顺序） */
   CityLibrary.CITY_LINE_PRIORITY = {
     "马鞍山": ["nj_s2"],
     "滁州": ["nj_s4"],
+    "资阳": ["cd_s3"],
   };
 
   /** 共用文件中线路的归属：按线路 ID 前缀区分 */
@@ -1361,4 +1578,6 @@
   NS.mergeLines = mergeLines;
   NS.dedupeStrings = dedupeStrings;
   NS.sameEndpointGroup = sameEndpointGroup;
+  NS.transferMergeClusters = transferMergeClusters;
+  NS.mergeTransferGroups = mergeTransferGroups;
 })(typeof globalThis !== "undefined" ? globalThis : this);

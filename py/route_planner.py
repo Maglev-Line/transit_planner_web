@@ -90,6 +90,25 @@ def _direction_skips(line: Line) -> tuple[set[str], set[str]]:
     return forward, reverse
 
 
+def _direction_ride_edges(line: Line, edges: dict[tuple[str, int], list[_Edge]]) -> None:
+    """上下行分离的线路：按各方向自己的停靠站表与区间分钟建边（两条式子互不相通）。"""
+    for direction in line.directions:
+        stops = line.stop_list(direction.label)
+        if len(stops) < 2:
+            continue
+        minutes = line.minutes_list(direction.label)
+        sign = engine.direction_sign(line, direction)
+        for k in range(len(stops) - 1):
+            a = line.station_index(stops[k])
+            b = line.station_index(stops[k + 1])
+            value = float(minutes[k]) if k < len(minutes) else 3.0
+            if value < 0:
+                continue
+            start, end = (line.id, a), (line.id, b)
+            edges.setdefault(start, []).append(_Edge("ride", start, end, value, sign))
+            edges.setdefault(end, []).append(_Edge("ride", end, start, value, -sign))
+
+
 def _ride_edges(city: City) -> dict[tuple[str, int], list[_Edge]]:
     """构建普通车和快车停靠站之间的双向乘车边。"""
     edges: dict[tuple[str, int], list[_Edge]] = {}
@@ -99,6 +118,9 @@ def _ride_edges(city: City) -> dict[tuple[str, int], list[_Edge]]:
             continue
         count = _unique_count(line)
         if count < 2:
+            continue
+        if line.direction_split and not line.ring:
+            _direction_ride_edges(line, edges)
             continue
         if line.ring:
             for i in range(count):

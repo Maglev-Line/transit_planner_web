@@ -12,7 +12,7 @@
   const routePlanner = NS.routePlanner;
   const {
     City, CityLibrary, LineError, Step, Trip, typeDisplay, TYPE_LABELS,
-    isNumber, trimStr, has, pyRound,
+    isNumber, trimStr, has, pyRound, transferMergeClusters,
   } = NS;
 
   // 内核版本（与 py/transit_planner/__init__.py 保持一致；同步内核时一并更新）
@@ -116,12 +116,15 @@
         ? line.stopList(direction.label) : plain;
       if (served.join("\u0000") !== plain.join("\u0000")) split = true;
       const servedSet = new Set(served);
+      const ownMinutes = line.minutesList(direction.label);
       rows.push({
         label: direction.label,
         stops: served.map((name, i) => ({
           station: name,
-          minutes: i + 1 < served.length
-            ? pyRound(engine.sectionMinutes(line, name, served[i + 1]), 1) : 0,
+          minutes: i < ownMinutes.length
+            ? pyRound(ownMinutes[i], 1)
+            : (i + 1 < served.length
+              ? pyRound(engine.sectionMinutes(line, name, served[i + 1]), 1) : 0),
         })),
         skipped: plain.filter((name) => !servedSet.has(name)),
       });
@@ -529,14 +532,23 @@
           errors.push(`${label}所属系统「${ln.system}」未在 systems 中声明`);
         }
 
+        const color2Dir = String(ln.color2_dir || "").trim();
+        if (color2Dir !== "" && color2Dir !== "h" && color2Dir !== "v") {
+          warnings.push(
+            `${label}的双色方向（color2_dir）只能是「h」（横向一段一色）`
+            + "或「v」（纵向上下分带）",
+          );
+        }
+
         if (!Array.isArray(ln.stations)) {
           errors.push(`${label}站表（stations）必须是数组`);
           return;
         }
         if (ln.stations.length < 2) errors.push(`${label}至少需要 2 个车站`);
+        const splitLine = ln.directionSplit;
         if (!Array.isArray(ln.travel_minutes)) {
           errors.push(`${label}区间时长（travel_minutes）必须是数组`);
-        } else {
+        } else if (!splitLine) {
           const closesLoop = ln.ring && ln.stations.length >= 2
             && ln.stations[0] === ln.stations[ln.stations.length - 1];
           const required = ln.ring && !closesLoop
@@ -559,13 +571,15 @@
             allStations.add(station);
           }
         });
-        (Array.isArray(ln.travel_minutes) ? ln.travel_minutes : [])
-          .forEach((minutes, minuteIndex) => {
-            const j = minuteIndex + 1;
-            if (!isNumber(minutes)) errors.push(`${label}第 ${j} 段时长不是数字`);
-            else if (minutes < 0) errors.push(`${label}第 ${j} 段时长为负数`);
-            else if (minutes > 300) warnings.push(`${label}第 ${j} 段时长超过 300 分钟，请确认`);
-          });
+        if (!splitLine) {
+          (Array.isArray(ln.travel_minutes) ? ln.travel_minutes : [])
+            .forEach((minutes, minuteIndex) => {
+              const j = minuteIndex + 1;
+              if (!isNumber(minutes)) errors.push(`${label}第 ${j} 段时长不是数字`);
+              else if (minutes < 0) errors.push(`${label}第 ${j} 段时长为负数`);
+              else if (minutes > 300) warnings.push(`${label}第 ${j} 段时长超过 300 分钟，请确认`);
+            });
+        }
 
         // 快车 / 大站车等只停部分车站的服务
         if (ln.express.length) {
@@ -625,6 +639,12 @@
         if (Object.keys(ln.direction_stops || {}).length) {
           const directionLabels = new Set(ln.directions.map((direction) => direction.label));
           const stationOrder = new Set(ln.stations);
+          const rawMinutes = parsed.direction_minutes === undefined ? {} : parsed.direction_minutes;
+          if (rawMinutes !== null && typeof rawMinutes !== "object") {
+            errors.push(`${label}的分方向区间分钟（direction_minutes）必须是对象`);
+          }
+          const minutesMap = rawMinutes && typeof rawMinutes === "object" && !Array.isArray(rawMinutes)
+            ? rawMinutes : {};
           for (const [dirLabel, stations] of Object.entries(ln.direction_stops)) {
             if (!directionLabels.has(dirLabel)) {
               warnings.push(`${label}的「${dirLabel}」停靠站表没有对应的方向`);
@@ -637,6 +657,29 @@
                 errors.push(`${label}的「${dirLabel}」停靠站「${station}」不在本站表内`);
               }
             }
+            const minutes = minutesMap[dirLabel];
+            if (minutes === undefined) {
+              if (splitLine && !ln.minutesList(dirLabel).length) {
+                warnings.push(
+                  `${label}的「${dirLabel}」缺少区间分钟（direction_minutes），将按总站表区间估算`,
+                );
+              }
+              continue;
+            }
+            if (!Array.isArray(minutes)) {
+              errors.push(`${label}的「${dirLabel}」区间分钟（direction_minutes）必须是数组`);
+              continue;
+            }
+            if (minutes.length !== stations.length - 1) {
+              errors.push(
+                `${label}的「${dirLabel}」区间分钟（direction_minutes）长度应为 ${stations.length - 1}`,
+              );
+            }
+            minutes.forEach((value, minuteIndex) => {
+              const j = minuteIndex + 1;
+              if (!isNumber(value)) errors.push(`${label}的「${dirLabel}」第 ${j} 段时长不是数字`);
+              else if (value < 0) errors.push(`${label}的「${dirLabel}」第 ${j} 段时长为负数`);
+            });
           }
         }
 
@@ -696,6 +739,12 @@
             errors.push(`transfers 第 ${gi} 组的端点必须跨越至少 2 个系统`);
           }
         });
+        for (const members of transferMergeClusters(city.transfers)) {
+          const labels = members.map((index) => String(index + 1)).join("、");
+          warnings.push(
+            `transfers 第 ${labels} 组可合并为一组（共享端点且各端点分属不同系统）`,
+          );
+        }
       }
 
       const rawAliases = parsed.aliases === undefined ? [] : parsed.aliases;

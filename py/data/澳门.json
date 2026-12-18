@@ -1,0 +1,145 @@
+{
+  "city": "澳门",
+  "region": "港澳台",
+  "version": "1.0",
+  "systems": [
+    "轻轨系统"
+  ],
+  "station_systems": {
+    "国家铁路系统": {
+      "type": "national_rail",
+      "stations": [
+        "横琴"
+      ]
+    }
+  },
+  "lines": [
+    {
+      "id": "mo_lrt_taipa",
+      "name": "澳門輕軌氹仔線",
+      "short_name": "氹仔線",
+      "type": "apm",
+      "color": "#93D017",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "媽閣",
+        "海洋",
+        "馬會",
+        "運動場",
+        "排角",
+        "路氹西",
+        "蓮花",
+        "協和醫院",
+        "東亞運",
+        "路氹東",
+        "科大",
+        "機場",
+        "氹仔碼頭"
+      ],
+      "travel_minutes": [
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0
+      ],
+      "headway_rush": 15.0,
+      "headway_normal": 15.0,
+      "first_train": "06:30",
+      "last_train": "00:30",
+      "ring": false,
+      "directions": [
+        {
+          "label": "氹仔碼頭方向",
+          "terminal": "氹仔碼頭",
+          "reverse": false
+        },
+        {
+          "label": "媽閣方向",
+          "terminal": "媽閣",
+          "reverse": false
+        }
+      ],
+      "system": "轻轨系统"
+    },
+    {
+      "id": "mo_lrt_seac_pai_van",
+      "name": "澳門輕軌石排灣線",
+      "short_name": "石排灣線",
+      "type": "apm",
+      "color": "#8465BE",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "協和醫院",
+        "石排灣"
+      ],
+      "travel_minutes": [
+        3.0
+      ],
+      "headway_rush": 15.0,
+      "headway_normal": 15.0,
+      "first_train": "06:30",
+      "last_train": "00:30",
+      "ring": false,
+      "directions": [
+        {
+          "label": "石排灣方向",
+          "terminal": "石排灣",
+          "reverse": false
+        },
+        {
+          "label": "協和醫院方向",
+          "terminal": "協和醫院",
+          "reverse": false
+        }
+      ],
+      "system": "轻轨系统"
+    },
+    {
+      "id": "mo_lrt_hengqin",
+      "name": "澳門輕軌橫琴線",
+      "short_name": "橫琴線",
+      "type": "apm",
+      "color": "#B22C3B",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "蓮花",
+        "橫琴"
+      ],
+      "travel_minutes": [
+        3.0
+      ],
+      "headway_rush": 15.0,
+      "headway_normal": 15.0,
+      "first_train": "06:30",
+      "last_train": "00:30",
+      "ring": false,
+      "directions": [
+        {
+          "label": "橫琴方向",
+          "terminal": "橫琴",
+          "reverse": false
+        },
+        {
+          "label": "蓮花方向",
+          "terminal": "蓮花",
+          "reverse": false
+        }
+      ],
+      "system": "轻轨系统"
+    }
+  ],
+  "external_walks": {},
+  "transfers": [
+    [
+      {
+        "station": "橫琴",
+        "system": "轻轨系统"
+      },
+      {
+        "station": "横琴",
+        "system": "国家铁路系统"
+      }
+    ]
+  ]
+}

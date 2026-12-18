@@ -18,7 +18,107 @@
   const swatchColor = (c1, c2) => (c2
     ? `linear-gradient(90deg, ${safeColor(c1)} 0 50%, ${safeColor(c2)} 50% 100%) border-box no-repeat`
     : safeColor(c1));
+  /** 双色方向："" = 纵向上下分带（磁浮现行画法）；"h" = 横向沿线路一段一色（国铁黑白）。 */
+  const color2DirOf = (line) => (String(line?.color2_dir || "").toLowerCase() === "h" ? "h" : "");
+  /** 副色虚线叠加在主色轨道上（支线的曲线轨道用，避免逐段断开）。 */
+  const DUAL_STEP = 18;
+  function dualOverlay(d, color2, width = 12) {
+    return `<path d="${d}" fill="none" stroke="${color2}" stroke-width="${width}" `
+      + `stroke-linecap="butt" stroke-dasharray="${DUAL_STEP} ${DUAL_STEP}"/>`;
+  }
   const toNumber = (v) => (v === "" || v === null || v === undefined ? NaN : Number(v));
+
+  // ---------------- 上下行分离（只写双方向站表） ----------------
+
+  /** 方向停靠站表覆盖了全部方向时，返回方向标签列表；否则返回空数组（非分离线路）。 */
+  function splitLabels(line) {
+    const stops = line?.direction_stops;
+    if (!stops || typeof stops !== "object") return [];
+    const labels = Object.keys(stops).filter((label) => Array.isArray(stops[label]) && stops[label].length);
+    const declared = (line.directions || []).map((d) => String(d?.label || "")).filter(Boolean);
+    const wanted = declared.length ? declared : labels;
+    return wanted.length && wanted.every((label) => labels.includes(label)) ? wanted : [];
+  }
+  const isDirectionSplit = (line) => splitLabels(line).length > 0;
+
+  /**
+   * 只写了双方向站表时，拼出编辑用的总站表与区间分钟：
+   * 首个方向的站表保持原顺序且终点仍在末尾，其它方向的独有站插在末尾之前；
+   * 区间分钟优先取相邻两站在某方向上的实际分钟。
+   */
+  function deriveFromDirectionStops(stops, minutes, directions) {
+    const ordered = (directions || []).map((d) => d.label).filter((label) => stops[label]);
+    Object.keys(stops).forEach((label) => { if (!ordered.includes(label)) ordered.push(label); });
+    if (!ordered.length) return { stations: [], travel_minutes: [] };
+    const primary = stops[ordered[0]];
+    const union = primary.slice();
+    ordered.slice(1).forEach((label) => {
+      stops[label].forEach((station) => { if (!union.includes(station)) union.push(station); });
+    });
+    const primaryLast = primary[primary.length - 1];
+    if (union.length >= 2 && primary.length >= 2 && union[union.length - 1] !== primaryLast) {
+      union.splice(union.indexOf(primaryLast), 1);
+      union.push(primaryLast);
+    }
+    const travel = [];
+    for (let i = 0; i < union.length - 1; i += 1) {
+      const a = union[i];
+      const b = union[i + 1];
+      let value = null;
+      for (const label of ordered) {
+        const names = stops[label];
+        const position = names.indexOf(a);
+        if (position < 0 || names[position + 1] !== b) continue;
+        const section = minutes[label] || [];
+        if (position < section.length) { value = Number(section[position]); break; }
+      }
+      travel.push(value === null || !Number.isFinite(value) ? 3 : value);
+    }
+    return { stations: union, travel_minutes: travel };
+  }
+
+  /** 按总站表区间时长求某个停靠站表相邻两站之间的分钟（跳过中间站按区间累加）。 */
+  function minutesAlongStops(line, stops) {
+    const table = line.stations || [];
+    const perSegment = line.travel_minutes || [];
+    const out = [];
+    for (let i = 0; i < stops.length - 1; i += 1) {
+      const a = table.indexOf(stops[i]);
+      const b = table.indexOf(stops[i + 1]);
+      if (a < 0 || b < 0) { out.push(3); continue; }
+      let total = 0;
+      for (let k = Math.min(a, b); k < Math.max(a, b); k += 1) {
+        const value = Number(perSegment[k]);
+        total += Number.isFinite(value) && value > 0 ? value : 3;
+      }
+      out.push(Math.round(total * 10) / 10);
+    }
+    return out;
+  }
+
+  /**
+   * 停靠站表变动后重算某方向的区间分钟：新旧站表里仍相邻的沿用原值，
+   * 中间有站被跳过的按原分段累加，新旧站表算不出的才回退到按总站表估算。
+   */
+  function refineDirectionMinutes(line, ordered, previousStops, previousMinutes) {
+    const fallback = minutesAlongStops(line, ordered);
+    const pos = new Map(previousStops.map((station, i) => [station, i]));
+    return ordered.slice(0, -1).map((station, i) => {
+      const next = ordered[i + 1];
+      const a = pos.get(station);
+      const b = pos.get(next);
+      if (a === undefined || b === undefined) return fallback[i];
+      const from = Math.min(a, b);
+      const to = Math.max(a, b);
+      let total = 0;
+      for (let k = from; k < to; k += 1) {
+        const value = Number(previousMinutes[k]);
+        total += Number.isFinite(value) && value > 0 ? value : 0;
+      }
+      return total > 0 ? Math.round(total * 10) / 10 : fallback[i];
+    });
+  }
+
   const palette = ["#2f6feb", "#e23b3b", "#1f8a4c", "#f0a020", "#8b4bd8", "#0c9aa5", "#d4478b", "#5b6472"];
 
   const DRAFT_PREFIX = "transit-planner-web.draft.";
@@ -217,6 +317,7 @@
       type: String(line.type || "metro"),
       color: String(line.color || "#888888"),
       color2: String(line.color2 || ""),
+      color2_dir: color2DirOf(line),
       operator: String(line.operator || ""),
       stations: Array.isArray(line.stations) ? line.stations.map((s) => String(s ?? "")) : [],
       travel_minutes: Array.isArray(line.travel_minutes) ? line.travel_minutes.map((v) => toNumber(v)) : [],
@@ -235,11 +336,42 @@
         }))
         : [],
     };
+    // 上下行分离：规范化双方向站表与各方向区间分钟（供线路图与「上下行停靠站」面板使用）
+    const stopsMap = {};
+    Object.entries(line.direction_stops && typeof line.direction_stops === "object" ? line.direction_stops : {})
+      .forEach(([label, list]) => {
+        const names = Array.isArray(list) ? list.map((s) => String(s ?? "")).filter(Boolean) : [];
+        if (names.length) stopsMap[String(label)] = names;
+      });
+    const minutesMap = {};
+    const rawMinutes = line.direction_minutes && typeof line.direction_minutes === "object" ? line.direction_minutes : {};
+    Object.entries(rawMinutes).forEach(([label, list]) => {
+      if (!Array.isArray(list) || !stopsMap[label]) return;
+      const cleaned = list.slice(0, Math.max(0, stopsMap[label].length - 1)).map((v) => {
+        const n = toNumber(v);
+        return Number.isFinite(n) && n >= 0 ? n : 3;
+      });
+      if (cleaned.length) minutesMap[String(label)] = cleaned;
+    });
+    if (Object.keys(stopsMap).length) normalized.direction_stops = stopsMap;
+    else delete normalized.direction_stops;
+    if (Object.keys(minutesMap).length) normalized.direction_minutes = minutesMap;
+    else delete normalized.direction_minutes;
+    // 只写了双方向站表时，编辑用的总站表由方向站表推导
+    if (normalized.stations.length < 2 && isDirectionSplit(normalized)) {
+      const derived = deriveFromDirectionStops(stopsMap, minutesMap, normalized.directions);
+      if (derived.stations.length) {
+        normalized.stations = derived.stations;
+        normalized.travel_minutes = derived.travel_minutes;
+      }
+    }
     // 环线首尾重复记录的闭合站在编辑器中统一去掉，只保留闭合区间的时长
     if (normalized.ring && normalized.stations.length >= 3 && normalized.stations[0] === normalized.stations[normalized.stations.length - 1]) {
       normalized.stations = normalized.stations.slice(0, -1);
       normalized.travel_minutes = normalized.travel_minutes.slice(0, normalized.stations.length);
     }
+    // 纵向分带是默认画法，不写进数据文件，避免每条线路都多出一个空字段
+    if (!normalized.color2_dir) delete normalized.color2_dir;
     return normalized;
   }
 
@@ -258,6 +390,21 @@
           : { station: String(endpoint?.station ?? ""), system: String(endpoint?.system ?? "") }
       )) : []
     )).filter((group) => group.length) : []);
+    /** 转乘组规范化：A-B、B-C 且三端系统互异时合并成一组；B、C 同系统时保持两组。 */
+    const mergeTransfers = (list) => {
+      const endpoints = list.map((group) => group.map((endpoint) => (
+        typeof endpoint === "string"
+          ? new TPCore.TransferEndpoint({ station: String(endpoint ?? "") })
+          : new TPCore.TransferEndpoint({
+            station: String(endpoint?.station ?? ""),
+            system: String(endpoint?.system ?? ""),
+          })
+      )));
+      return TPCore.mergeTransferGroups(endpoints)
+        .map((group) => group.map((endpoint) => (
+          endpoint.legacy ? endpoint.station : { station: endpoint.station, system: endpoint.system }
+        )));
+    };
     const lines = Array.isArray(doc.lines) ? doc.lines.map(normalizeLine) : [];
     const systems = Array.isArray(doc.systems) ? doc.systems.map(String) : [];
     return {
@@ -270,12 +417,43 @@
       external_walks: doc.external_walks && typeof doc.external_walks === "object" && !Array.isArray(doc.external_walks)
         ? { ...doc.external_walks }
         : {},
-      transfers: transferGroups(doc.transfers),
+      transfers: mergeTransfers(transferGroups(doc.transfers)),
       aliases: groups(doc.aliases),
       combined_shared_stations: sharedStations,
       station_systems: normalizeStationSystems(doc.station_systems),
       through_services: normalizeThroughServices(doc.through_services),
     };
+  }
+
+  /**
+   * 导出 / 提交用的文档：上下行分离的线路只写双方向站表与各方向区间分钟，
+   * 不再重复写总站表（编辑时用的总站表由 normalizeLine 按方向站表推导）。
+   */
+  function serializeDoc() {
+    if (!state.doc) return null;
+    const doc = clone(state.doc);
+    (doc.lines || []).forEach((line) => {
+      if (!isDirectionSplit(line)) {
+        delete line.direction_stops;
+        delete line.direction_minutes;
+        return;
+      }
+      const minutes = {};
+      splitLabels(line).forEach((label) => {
+        const stops = line.direction_stops[label] || [];
+        const current = line.direction_minutes?.[label];
+        minutes[label] = Array.isArray(current) && current.length === stops.length - 1
+          ? current.map((v) => {
+            const n = Number(v);
+            return Number.isFinite(n) && n >= 0 ? n : 3;
+          })
+          : minutesAlongStops(line, stops);
+      });
+      line.direction_minutes = minutes;
+      delete line.stations;
+      delete line.travel_minutes;
+    });
+    return doc;
   }
 
   /** 强互通系统：只登记车站名称、没有线路数据的系统（如广东城际、国家铁路）。 */
@@ -706,6 +884,12 @@
     return units * fontSize;
   }
 
+  /** 45° 倾斜的站名从站点向左上方展开，左侧留白按最长站名估算，避免站名被图纸边缘裁掉。 */
+  function tiltPadLeft(names, base = 64) {
+    const longest = names.reduce((w, name) => Math.max(w, estimateTextWidth(name, 14)), 0);
+    return Math.min(220, Math.max(base, Math.round(longest * 0.72) + 28));
+  }
+
   /** 折线转角处用二次贝塞尔做圆角，返回 SVG path 的 d 属性。 */
   function roundedPolyline(points, radius) {
     if (!points || points.length < 2) return "";
@@ -837,6 +1021,10 @@
       return;
     }
     const group = selectedGroup();
+    if (isDirectionSplit(line) && !group?.branches.length) {
+      renderSplitMap(line);
+      return;
+    }
     if (group?.branches.length) renderBranchMap(group);
     else renderLinearMap(line);
   }
@@ -863,8 +1051,10 @@
       maxStations = Math.max(maxStations, (branch.stations || []).length);
     });
     const gap = maxStations > 30 ? 58 : maxStations > 22 ? 70 : maxStations > 14 ? 86 : maxStations > 8 ? 104 : 124;
-    // 平行轨道与主干之间的垂直距离（所有支线共用同一条平行轨道）
-    const trackOffset = 104;
+    // 支线轨道的偏移量（也是 45° 岔出段的水平投影长度）与岔出后的夹直线长度
+    const trackOffset = Math.min(168, Math.max(110, Math.round(gap * 1.1)));
+    const stub = Math.max(16, Math.round(gap * 0.26));
+    const forkCols = Math.max(1, Math.ceil((trackOffset + stub) / gap));
 
     // 每条支线：公共区段沿用主干坐标，独有车站排在平行轨道的网格上
     const branchGeom = new Map(); // branchId -> { nodes: Map(station -> {x, y}), before, after, ... }
@@ -877,15 +1067,15 @@
       const afterStart = run.bStart + run.length;
       const afterCount = stations.length - afterStart;
       const nodes = new Map();
-      // 汇入主干前的那几站：从「汇入站的前一站」往左排
+      // 汇入主干前的那几站：从「汇入站之前 forkCols 列」往左排（留出 45° 汇入段与夹直线）
       for (let k = 0; k < beforeCount; k += 1) {
-        const column = run.aStart - beforeCount + k;
+        const column = run.aStart - forkCols - beforeCount + k;
         minIdx = Math.min(minIdx, column);
         nodes.set(stations[k], { column, y: -trackOffset });
       }
-      // 从主干分离出去的那几站：从「分离站的下一站」往右排
+      // 从主干分离出去的那几站：从「分离站之后 forkCols 列」往右排（留出 45° 岔出段与夹直线）
       for (let k = 0; k < afterCount; k += 1) {
-        const column = run.aStart + run.length + k;
+        const column = run.aStart + run.length - 1 + forkCols + k;
         maxIdx = Math.max(maxIdx, column);
         nodes.set(stations[afterStart + k], { column, y: -trackOffset });
       }
@@ -898,15 +1088,16 @@
       });
     });
 
-    const padL = 64;
+    const padL = tiltPadLeft(mainStations.concat(...group.branches.map((branch) => branch.stations || [])));
     const shiftX = padL - minIdx * gap; // 列号为 0 时的 x 位置（含左侧延伸的补偿）
     const xAt = (column) => shiftX + column * gap;
     const xMain = mainStations.map((_, i) => xAt(i));
-    const topPad = 46;
+    // 支线站名放在支线轨道上侧（45° 倾斜），顶部要留出站名的高度
+    const topPad = 132;
     const spineY = topPad + trackOffset + 26;
     const trackY = spineY - trackOffset;
     const width = Math.max(xAt(maxIdx) + 120, 620);
-    const height = spineY + 150;
+    const height = spineY + 170;
 
     const parts = [];
     parts.push(`<line id="drag-marker" x1="0" y1="0" x2="0" y2="${height}" class="drag-marker" style="opacity:0"/>`);
@@ -917,7 +1108,12 @@
     if (mainStations.length >= 2) {
       const x0 = xMain[0];
       const x1 = xMain[xMain.length - 1];
-      if (color2) {
+      if (color2 && color2DirOf(main) === "h") {
+        parts.push(`<rect x="${x0}" y="${spineY - 6}" width="${x1 - x0}" height="12" rx="6" fill="${color}"/>`);
+        for (let i = 1; i < mainStations.length - 1; i += 2) {
+          parts.push(`<rect x="${xMain[i]}" y="${spineY - 5}" width="${xMain[i + 1] - xMain[i]}" height="10" fill="${color2}"/>`);
+        }
+      } else if (color2) {
         parts.push(`<rect x="${x0}" y="${spineY - 6}" width="${x1 - x0}" height="6" rx="3" fill="${color}"/>`);
         parts.push(`<rect x="${x0}" y="${spineY}" width="${x1 - x0}" height="6" rx="3" fill="${color2}"/>`);
       } else {
@@ -939,41 +1135,35 @@
       };
       const points = stations.map((_, index) => pointOf(index));
       const stroke = `stroke="${color}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"`;
+      // 双色「横向」时支线轨道在主色上叠一层副色虚线，保证曲线与转角不断开
+      const dualColor = color2 && color2DirOf(main) === "h" ? color2 : "";
+      const trackPath = (d) => (dualColor
+        ? `<path d="${d}" fill="none" ${stroke} opacity="0.95"/>${dualOverlay(d, dualColor)}`
+        : `<path d="${d}" fill="none" ${stroke} opacity="0.95"/>`);
 
-      // 分离/汇入段：斜线接入平行轨道，转角做成圆角，且转角与首/末站之间留出直线段
+      // 分离/汇入段：以 45° 斜线接入平行轨道（转角为圆角），斜线两端留夹直线再到达车站
       const run = geom.run;
       const radius = Math.max(18, Math.min(34, gap * 0.32));
-      const stub = Math.max(18, gap * 0.22); // 转角到车站之间的直线段长度
-      const need = radius + stub;            // 除斜线外，转角与直线段占用的水平空间
       if (geom.afterCount) {
         const lastShared = run.aStart + run.length - 1;
-        const firstAfter = points[run.bStart + run.length];
-        const baseX = xAt(lastShared);
-        // 分离点默认落在共线区间的中点；空间不够时向左挪（仍在该区间内）
-        const departX = Math.max(baseX + gap * 0.12, Math.min(baseX + gap * 0.42, firstAfter.x - need - 6));
-        const depart = { x: departX, y: spineY };
-        const leadIn = Math.max(12, Math.min(need, firstAfter.x - departX - 2));
-        const corner = { x: firstAfter.x - leadIn, y: trackY };
+        const depart = { x: xAt(lastShared), y: spineY };
+        const corner = { x: depart.x + trackOffset, y: trackY };
         geom.departCornerX = corner.x;
         const path = roundedPolyline([depart, corner, ...points.slice(run.bStart + run.length)], radius);
-        parts.push(`<path d="${path}" fill="none" ${stroke} opacity="0.95"/>`);
+        parts.push(trackPath(path));
       }
       if (geom.beforeCount) {
-        const lastBefore = points[run.bStart - 1];
-        const baseX = xAt(run.aStart);
-        // 汇入点默认落在共线区间的中点；空间不够时向右挪（仍在该区间内）
-        const mergeX = Math.min(baseX - gap * 0.12, Math.max(baseX - gap * 0.42, lastBefore.x + need + 6));
-        const merge = { x: mergeX, y: spineY };
-        const leadIn = Math.max(12, Math.min(need, mergeX - lastBefore.x - 2));
-        const corner = { x: lastBefore.x + leadIn, y: trackY };
+        const merge = { x: xAt(run.aStart), y: spineY };
+        const corner = { x: merge.x - trackOffset, y: trackY };
         geom.mergeCornerX = corner.x;
         const path = roundedPolyline([...points.slice(0, geom.beforeCount), corner, merge], radius);
-        parts.push(`<path d="${path}" fill="none" ${stroke} opacity="0.95"/>`);
+        parts.push(trackPath(path));
       }
 
       // 没有连接段时（理论上不会出现），平行轨道仍按直线补上
       if (!geom.afterCount && !geom.beforeCount && points.length >= 2) {
-        parts.push(`<line x1="${points[0].x}" y1="${trackY}" x2="${points[points.length - 1].x}" y2="${trackY}" ${stroke} opacity="0.95"/>`);
+        const d = `M${points[0].x} ${trackY} L${points[points.length - 1].x} ${trackY}`;
+        parts.push(trackPath(d));
       }
 
       // 支线区间时长（含连接段）；共线区间的时长由主线胶囊显示，避免出现两个圆角矩形
@@ -995,7 +1185,8 @@
             ? Math.max((cornerX + stationX) / 2, stationX + 32)
             : Math.min((cornerX + stationX) / 2, stationX - 32))
           : (a.x + b.x) / 2;
-        const my = onTrack || hasCorner ? trackY - 18 : spineY - 26;
+        // 支线站名占据轨道上侧，胶囊统一放到轨道下侧（两条轨道之间），避开站名
+        const my = onTrack || hasCorner ? trackY + 20 : spineY - 26;
         const value = branch.travel_minutes?.[i];
         parts.push(`<g class="seg-label" data-seg="${i}" data-line="${esc(branch.id)}" role="button" tabindex="0" aria-label="${esc(branch.name)} 第 ${i + 1} 段区间时长">
           <rect class="pill" x="${mx - 20}" y="${my - 12}" width="40" height="24" rx="12"/>
@@ -1019,14 +1210,14 @@
       </g>`);
     }
 
-    // 站点（主线）
+    // 站点（主线）：支线图的站名统一 45° 倾斜，主线站名放在线路下侧
     const stationNode = (line, stationName, x, y, indexInLine, labelAbove, labelToRight = false) => {
       const isInterchange = interchanges.has(stationName);
       const r = isInterchange ? 10 : 7;
       const selected = line.id === state.selectedLineId && indexInLine === state.stationIndex;
       const labelY = labelAbove ? y - 16 : y + 30;
-      const labelRotation = labelAbove === labelToRight ? -38 : 38;
-      // 站名默认向左上展开；支线首站改为向右上展开，避免压到分离/汇入的圆角连接线
+      const labelRotation = labelAbove ? 45 : -45;
+      // 站名默认向左上展开；支线首站改为向右上展开，避免压到分离/汇入的连接线
       const anchorStyle = labelToRight ? ' style="text-anchor:start"' : "";
       return `<g class="station${selected ? " selected" : ""}${isInterchange ? " interchange" : ""}" data-station="${indexInLine}" data-line="${esc(line.id)}" role="button" tabindex="0" aria-label="${esc(stationName)}">
         ${selected ? `<circle class="halo" cx="${x}" cy="${y}" r="${r + 7}"/>` : ""}
@@ -1036,7 +1227,7 @@
     };
 
     mainStations.forEach((name, i) => {
-      parts.push(stationNode(main, name, xMain[i], spineY, i, group.branches.length > 0));
+      parts.push(stationNode(main, name, xMain[i], spineY, i, false));
     });
 
     group.branches.forEach((branch) => {
@@ -1060,7 +1251,7 @@
     const stations = line.stations || [];
     const n = stations.length;
     const gap = n > 30 ? 58 : n > 22 ? 70 : n > 14 ? 86 : n > 8 ? 104 : 124;
-    const padL = 64;
+    const padL = tiltPadLeft(stations);
     const padR = 104;
     const width = Math.max(padL + padR + Math.max(n - 1, 0) * gap, 560);
     const y = 124;
@@ -1078,11 +1269,27 @@
     if (n >= 2) {
       const x0 = padL;
       const x1 = padL + (n - 1) * gap;
-      if (color2) {
+      // 单向线路：线宽减半，另用箭头指示行进方向
+      const oneWay = (line.directions || []).length === 1;
+      const sw = oneWay ? 6 : 12;
+      const half = sw / 2;
+      if (color2 && color2DirOf(line) === "h") {
+        parts.push(`<rect x="${x0}" y="${y - half}" width="${x1 - x0}" height="${sw}" rx="${half}" fill="${color}"/>`);
+        for (let i = 1; i < n - 1; i += 2) {
+          parts.push(`<rect x="${x0 + i * gap}" y="${y - half + 1}" width="${gap}" height="${sw - 2}" fill="${color2}"/>`);
+        }
+      } else if (color2) {
         parts.push(`<rect x="${x0}" y="${y - 6}" width="${x1 - x0}" height="6" rx="3" fill="${color}"/>`);
         parts.push(`<rect x="${x0}" y="${y}" width="${x1 - x0}" height="6" rx="3" fill="${color2}"/>`);
       } else {
-        parts.push(`<rect x="${x0}" y="${y - 6}" width="${x1 - x0}" height="12" rx="6" fill="${color}"/>`);
+        parts.push(`<rect x="${x0}" y="${y - half}" width="${x1 - x0}" height="${sw}" rx="${half}" fill="${color}"/>`);
+      }
+      if (oneWay) {
+        const backward = Boolean(line.directions?.[0]?.reverse);
+        for (let i = 0; i < n - 1; i += 1) {
+          if (gap < 22) continue;
+          parts.push(trackArrow(padL + (i + 0.5) * gap, y, backward ? "l" : "r", color, sw));
+        }
       }
     }
 
@@ -1109,7 +1316,7 @@
       parts.push(`<g class="station${selected ? " selected" : ""}${isInterchange ? " interchange" : ""}" data-station="${i}" role="button" tabindex="0" aria-label="${esc(name)}">
         ${selected ? `<circle class="halo" cx="${x}" cy="${y}" r="${r + 7}"/>` : ""}
         <circle class="node" cx="${x}" cy="${y}" r="${r}" style="stroke:${color}"/>
-        <text class="st-name" x="${x}" y="${labelY}" transform="rotate(-38 ${x} ${labelY})">${esc(name)}</text>
+        <text class="st-name" x="${x}" y="${labelY}" transform="rotate(-45 ${x} ${labelY})">${esc(name)}</text>
       </g>`);
     });
 
@@ -1125,6 +1332,156 @@
 
     map.innerHTML = `<svg class="ed-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(line.name || "线路")} 线路图">${parts.join("")}</svg>`;
     state.mapMetrics = { padL, gap, y, width };
+  }
+
+  /**
+   * 在轨道上画一个方向箭头：dir = "r" | "l" | "u" | "d"。
+   * sw 为所在轨道的线宽：箭头侧向宽度收敛在线宽之内，不溢出线路。
+   */
+  function trackArrow(x, y, dir, color, sw = 6) {
+    const [dx, dy] = { r: [1, 0], l: [-1, 0], u: [0, -1], d: [0, 1] }[dir] || [1, 0];
+    const px = -dy;
+    const py = dx;
+    const side = Math.max(1.4, sw / 2 - 0.8);
+    const forward = Math.min(6, sw * 0.9);
+    const backward = forward * 0.8;
+    const tipX = x + dx * forward;
+    const tipY = y + dy * forward;
+    const backX = x - dx * backward;
+    const backY = y - dy * backward;
+    const p1x = backX + px * side;
+    const p1y = backY + py * side;
+    const p2x = backX - px * side;
+    const p2y = backY - py * side;
+    return `<path class="track-arrow" d="M${tipX.toFixed(1)} ${tipY.toFixed(1)} L${p1x.toFixed(1)} ${p1y.toFixed(1)} L${p2x.toFixed(1)} ${p2y.toFixed(1)} Z" fill="#fff" stroke="none"/>`;
+  }
+
+  /**
+   * 把两条方向站表对齐成列：上行站表按行车顺序、下行站表倒序后与上行同向，
+   * 同名车站落在同一列，某一方向独有的车站单独占一列。
+   */
+  function alignSplitColumns(topStops, bottomStops) {
+    const reversed = bottomStops.slice().reverse();
+    const columns = [];
+    let i = 0;
+    let j = 0;
+    while (i < topStops.length || j < reversed.length) {
+      if (i < topStops.length && j < reversed.length && topStops[i] === reversed[j]) {
+        columns.push({ top: topStops[i], bottom: reversed[j] });
+        i += 1;
+        j += 1;
+        continue;
+      }
+      const next = i < topStops.length ? reversed.indexOf(topStops[i], j) : -1;
+      if (next >= 0) {
+        while (j < next) {
+          columns.push({ top: null, bottom: reversed[j] });
+          j += 1;
+        }
+        continue;
+      }
+      if (i < topStops.length) {
+        columns.push({ top: topStops[i], bottom: null });
+        i += 1;
+        continue;
+      }
+      columns.push({ top: null, bottom: reversed[j] });
+      j += 1;
+    }
+    return columns;
+  }
+
+  /**
+   * 上下行分离的线路图：拆成上下两条独立方向的细线路（正常粗细的一半），
+   * 各用各的停靠站表，并用箭头指示行进方向；同名车站上下对齐。
+   */
+  function renderSplitMap(line) {
+    const map = $("map");
+    const labels = splitLabels(line);
+    const topLabel = labels[0];
+    const bottomLabel = labels[1] || "";
+    const topStops = (line.direction_stops?.[topLabel] || []).slice();
+    const bottomStops = bottomLabel ? (line.direction_stops?.[bottomLabel] || []).slice() : [];
+    const color = safeColor(line.color);
+    const interchanges = interchangeSet(line);
+    const columns = alignSplitColumns(topStops, bottomStops);
+    const n = columns.length;
+    const gap = n > 30 ? 58 : n > 22 ? 70 : n > 14 ? 86 : n > 8 ? 104 : 124;
+    const padL = tiltPadLeft([...topStops, ...bottomStops]);
+    const padR = 104;
+    const width = Math.max(padL + padR + Math.max(n - 1, 0) * gap, 560);
+    const yTop = 150;
+    const yBottom = yTop + 132;
+    const height = yBottom + 190;
+    const sw = 6;             // 正常线路为 12：上下行拆分后各取一半
+    const parts = [];
+
+    parts.push(`<line id="drag-marker" x1="0" y1="${yTop - 80}" x2="0" y2="${yBottom + 80}" class="drag-marker" style="opacity:0"/>`);
+    parts.push(`<text x="${padL}" y="34" class="dir-text">${esc([topLabel, bottomLabel].filter(Boolean).join("  /  "))}  ·  上下行分离</text>`);
+
+    const xAt = (column) => padL + column * gap;
+    const unionIndex = (name) => (line.stations || []).indexOf(name);
+    const topPoints = [];
+    const bottomPoints = [];
+    columns.forEach((column, k) => {
+      if (column.top) topPoints.push({ x: xAt(k), name: column.top });
+      if (column.bottom) bottomPoints.push({ x: xAt(k), name: column.bottom });
+    });
+
+    // 轨道：两条细线 + 方向箭头
+    const drawTrack = (points, y, dir) => {
+      if (points.length < 2) return;
+      parts.push(`<line x1="${points[0].x}" y1="${y}" x2="${points[points.length - 1].x}" y2="${y}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"/>`);
+      for (let i = 0; i < points.length - 1; i += 1) {
+        const mid = (points[i].x + points[i + 1].x) / 2;
+        if (points[i + 1].x - points[i].x < 22) continue;
+        parts.push(trackArrow(mid, y, dir > 0 ? "r" : "l", color, sw));
+      }
+    };
+    drawTrack(topPoints, yTop, 1);
+    drawTrack(bottomPoints, yBottom, -1);
+
+    // 区间时长胶囊：各方向用自己的区间分钟，放在两条轨道之间（上行在下侧、下行在上侧）
+    const drawMinutes = (points, label, below) => {
+      const minutes = line.direction_minutes?.[label] || [];
+      for (let i = 0; i < minutes.length; i += 1) {
+        // 下行轨道的停靠站表按行车顺序记录、画时倒序排列：第 i 段对应列表末尾往前
+        const a = below ? points[i] : points[points.length - 1 - i];
+        const b = below ? points[i + 1] : points[points.length - 2 - i];
+        if (!a || !b) continue;
+        const x = (a.x + b.x) / 2;
+        const y = below ? yTop + 26 : yBottom - 26;
+        const segIndex = findSegmentIndex(line, a.name, b.name);
+        parts.push(`<g class="seg-label"${segIndex >= 0 ? ` data-seg="${segIndex}"` : ""} role="button" tabindex="0" aria-label="${esc(label)} 第 ${i + 1} 段区间时长">
+          <rect class="pill" x="${(x - 20).toFixed(1)}" y="${(y - 12).toFixed(1)}" width="40" height="24" rx="12"/>
+          <text class="seg-text" x="${x.toFixed(1)}" y="${(y + 5).toFixed(1)}">${esc(fmtMinute(minutes[i]))}</text>
+        </g>`);
+      }
+    };
+    drawMinutes(topPoints, topLabel, true);
+    drawMinutes(bottomPoints, bottomLabel, false);
+
+    // 站点：上行站名在上侧、下行站名在下侧，统一 45° 倾斜
+    const stationNode = (name, x, y, above) => {
+      const index = unionIndex(name);
+      if (index < 0) return "";
+      const isInterchange = interchanges.has(name);
+      const r = isInterchange ? 8 : 6;
+      const selected = index === state.stationIndex;
+      const labelY = above ? y - 16 : y + 30;
+      const rotation = above ? 45 : -45;
+      return `<g class="station${selected ? " selected" : ""}${isInterchange ? " interchange" : ""}" data-station="${index}" data-line="${esc(line.id)}" role="button" tabindex="0" aria-label="${esc(name)}">
+        ${selected ? `<circle class="halo" cx="${x}" cy="${y}" r="${r + 7}"/>` : ""}
+        <circle class="node" cx="${x}" cy="${y}" r="${r}" style="stroke:${color}"/>
+        <text class="st-name" x="${x}" y="${labelY}" transform="rotate(${rotation} ${x} ${labelY})">${esc(name)}</text>
+      </g>`;
+    };
+    topPoints.forEach((point) => parts.push(stationNode(point.name, point.x, yTop, true)));
+    bottomPoints.forEach((point) => parts.push(stationNode(point.name, point.x, yBottom, false)));
+
+    map.innerHTML = `<svg class="ed-svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(line.name || "线路")} 上下行分离线路图">${parts.join("")}</svg>`;
+    // 拆分图按列排版，与总站表下标不一致：禁用拖动排序，点击仍可选中站点
+    state.mapMetrics = { padL, gap, y: yTop, width, dragDisabled: true };
   }
 
   /** 环线：扁平圆角矩形（体育场形），站点上下各一半，区间时长放在环内。 */
@@ -1145,7 +1502,7 @@
     // 与非环线线路一致：按车站数量撑开版面，宽度不足时由图纸区域横向滚动。
     // 站名是水平居中排版的，站距再按最长站名放宽，避免相邻站名相互压字。
     const baseGap = topCount > 30 ? 58 : topCount > 22 ? 70 : topCount > 14 ? 86 : topCount > 8 ? 104 : 124;
-    const labelFont = baseGap < 62 ? 9.5 : m > 24 ? 10.5 : 11.5;
+    const labelFont = baseGap < 62 ? 11.5 : m > 24 ? 12.5 : 13;
     const widestName = stations.reduce((w, name) => Math.max(w, estimateTextWidth(name, labelFont)), 0);
     const stationGap = Math.min(210, Math.max(baseGap, Math.ceil(widestName + 16)));
     const straight = Math.max(240, (topCount - 1) * stationGap);
@@ -1186,8 +1543,29 @@
     parts.push(`<text x="18" y="20" class="dir-text">${esc(dirs.join("  /  ") || "（尚未生成方向）")}</text>`);
 
     // 轨道：上下两条直线 + 两端半圆，双色时上半圈用主色、下半圈用副色
-    const sw = 12;
-    if (color2) {
+    // 单向环行：线宽减半，另用箭头指示行进方向
+    const oneWay = (line.directions || []).length === 1;
+    const sw = oneWay ? 6 : 12;
+    if (color2 && color2DirOf(line) === "h") {
+      // 横向分段：整圈铺主色，再把隔段的区间内缩 1px 覆盖成副色（一段主色一段副色）
+      const ringPath = `M${xLeft + radius} ${yTop} H${xRight} A${radius} ${radius} 0 0 1 ${xRight} ${yBottom} H${xLeft + radius} A${radius} ${radius} 0 0 1 ${xLeft + radius} ${yTop}`;
+      parts.push(`<path d="${ringPath}" fill="none" stroke="${color}" stroke-width="${sw}"/>`);
+      const sectionElement = (index, strokeStyle) => {
+        if (index < topCount - 1) {
+          return `<line x1="${pos[index].x.toFixed(1)}" y1="${yTop}" x2="${pos[index + 1].x.toFixed(1)}" y2="${yTop}" ${strokeStyle}/>`;
+        }
+        if (index === topCount - 1) {
+          return `<path d="M${xRight} ${yTop} A${radius} ${radius} 0 0 1 ${xRight + radius} ${cy} A${radius} ${radius} 0 0 1 ${xRight} ${yBottom}" fill="none" ${strokeStyle}/>`;
+        }
+        if (index < m - 1) {
+          return `<line x1="${pos[index].x.toFixed(1)}" y1="${yBottom}" x2="${pos[index + 1].x.toFixed(1)}" y2="${yBottom}" ${strokeStyle}/>`;
+        }
+        return `<path d="M${xLeft + radius} ${yBottom} A${radius} ${radius} 0 0 1 ${xLeft} ${cy} A${radius} ${radius} 0 0 1 ${xLeft + radius} ${yTop}" fill="none" ${strokeStyle}/>`;
+      };
+      for (let i = 1; i < m; i += 2) {
+        parts.push(sectionElement(i, `stroke="${color2}" stroke-width="${sw - 2}"`));
+      }
+    } else if (color2) {
       parts.push(`<line x1="${xLeft + radius}" y1="${yTop}" x2="${xRight}" y2="${yTop}" stroke="${color}" stroke-width="${sw}"/>`);
       parts.push(`<path d="M${xRight} ${yTop} A${radius} ${radius} 0 0 1 ${xRight + radius} ${cy}" fill="none" stroke="${color}" stroke-width="${sw}"/>`);
       parts.push(`<path d="M${xLeft} ${cy} A${radius} ${radius} 0 0 1 ${xLeft + radius} ${yTop}" fill="none" stroke="${color}" stroke-width="${sw}"/>`);
@@ -1196,6 +1574,24 @@
       parts.push(`<path d="M${xLeft + radius} ${yBottom} A${radius} ${radius} 0 0 1 ${xLeft} ${cy}" fill="none" stroke="${color2}" stroke-width="${sw}"/>`);
     } else {
       parts.push(`<path d="M${xLeft + radius} ${yTop} H${xRight} A${radius} ${radius} 0 0 1 ${xRight} ${yBottom} H${xLeft + radius} A${radius} ${radius} 0 0 1 ${xLeft + radius} ${yTop}" fill="none" stroke="${color}" stroke-width="${sw}"/>`);
+    }
+
+    // 单向环行：箭头指示行进方向（reverse 为真时与站表方向相反）
+    if (oneWay) {
+      const backward = Boolean(line.directions?.[0]?.reverse);
+      for (let i = 0; i < m; i += 1) {
+        if (i < topCount - 1) {
+          if (pos[i + 1].x - pos[i].x < 22) continue;
+          parts.push(trackArrow((pos[i].x + pos[i + 1].x) / 2, yTop, backward ? "l" : "r", color, sw));
+        } else if (i === topCount - 1) {
+          parts.push(trackArrow(xRight + radius, cy, backward ? "u" : "d", color, sw));
+        } else if (i < m - 1) {
+          if (pos[i].x - pos[i + 1].x < 22) continue;
+          parts.push(trackArrow((pos[i].x + pos[i + 1].x) / 2, yBottom, backward ? "r" : "l", color, sw));
+        } else {
+          parts.push(trackArrow(xLeft, cy, backward ? "d" : "u", color, sw));
+        }
+      }
     }
 
     const plusHalf = plusR * 0.45;
@@ -1488,6 +1884,10 @@
               <input type="color" data-field="color2" value="${safeColor(line.color2 || "#ffffff")}" ${line.color2 ? "" : "disabled"}>
             </div>
           </div>
+          <div class="field"><span>双色方向（线路图）</span><select data-field="color2_dir" ${line.color2 ? "" : "disabled"}>
+            <option value="" ${color2DirOf(line) === "" ? "selected" : ""}>纵向：上下分带（如磁浮）</option>
+            <option value="h" ${color2DirOf(line) === "h" ? "selected" : ""}>横向：沿线路一段一色（如国铁黑白）</option>
+          </select></div>
           <div class="field"><span>高峰间隔（分钟，0 = 不定班）</span><input data-field="headway_rush" type="number" min="0" step="1" value="${esc(line.headway_rush)}"></div>
           <div class="field"><span>平峰间隔（分钟）</span><input data-field="headway_normal" type="number" min="0" step="1" value="${esc(line.headway_normal)}"></div>
           <div class="field"><span>首班车</span><input data-field="first_train" type="text" value="${esc(line.first_train)}" placeholder="06:30"></div>
@@ -1510,6 +1910,17 @@
    * 未填写的方向表示「按站表停靠全部车站」；填写后未列出的车站该方向不服务。
    */
   function directionAxis(line, direction) {
+    // 上下行分离线路：每个方向各自记录行车顺序，该方向的站表即其顺序；
+    // 其它方向独有的车站排在末尾，便于在面板里勾选补回。
+    const stops = line?.direction_stops || {};
+    const own = Array.isArray(stops[direction?.label]) ? stops[direction.label] : [];
+    if (isDirectionSplit(line) && own.length) {
+      const extras = [];
+      Object.values(stops).forEach((list) => (list || []).forEach((station) => {
+        if (!own.includes(station) && !extras.includes(station)) extras.push(station);
+      }));
+      return [...own, ...extras];
+    }
     // 该方向的行车顺序：终点在站表末尾为正向，否则视为反向（与内核 direction_sign 一致）
     const stations = line.stations || [];
     const terminalIndex = direction?.terminal == null ? -1 : stations.indexOf(direction.terminal);
@@ -2214,12 +2625,34 @@
     if (!valid) rebuildDirections(line);
   }
 
+  /** 总站表被增删改后，同步上下行停靠站表与各方向区间分钟。 */
+  function syncDirectionTables(line) {
+    if (!line.direction_stops || !Object.keys(line.direction_stops).length) return;
+    const table = new Set(line.stations || []);
+    Object.keys(line.direction_stops).forEach((label) => {
+      const stops = (line.direction_stops[label] || []).filter((station) => table.has(station));
+      if (stops.length < 2) {
+        delete line.direction_stops[label];
+        if (line.direction_minutes) delete line.direction_minutes[label];
+        return;
+      }
+      line.direction_stops[label] = stops;
+      if (!line.direction_minutes) line.direction_minutes = {};
+      const current = line.direction_minutes[label];
+      if (!Array.isArray(current) || current.length !== stops.length - 1) {
+        line.direction_minutes[label] = minutesAlongStops(line, stops);
+      }
+    });
+    if (!Object.keys(line.direction_stops).length) line.direction_stops = {};
+  }
+
   function insertStation(line, index) {
     const n = line.stations.length;
     const at = Math.max(0, Math.min(index, n));
     if (n === 0) {
       line.stations.splice(0, 0, "新车站");
       ensureDirections(line);
+      syncDirectionTables(line);
       return 0;
     }
     let value = 3;
@@ -2238,6 +2671,7 @@
     line.travel_minutes.splice(segIndex, 0, value);
     line.stations.splice(at, 0, "新车站");
     ensureDirections(line);
+    syncDirectionTables(line);
     return at;
   }
 
@@ -2246,6 +2680,7 @@
     const segIndex = index < line.travel_minutes.length ? index : line.travel_minutes.length - 1;
     if (segIndex >= 0) line.travel_minutes.splice(segIndex, 1);
     ensureDirections(line);
+    syncDirectionTables(line);
   }
 
   function moveStation(line, from, to) {
@@ -2253,6 +2688,7 @@
     const [station] = line.stations.splice(from, 1);
     line.stations.splice(to, 0, station);
     ensureDirections(line);
+    syncDirectionTables(line);
   }
 
   function selectLine(id) {
@@ -2422,8 +2858,16 @@
     const direction = (line?.directions || [])[index];
     if (!line || !direction) return;
     if (!line.direction_stops) line.direction_stops = {};
+    const split = isDirectionSplit(line);
     if (!stops || !stops.length) {
+      // 上下行分离线路必须保留双方向站表：清空等于放弃分离，改为「该方向停靠全部车站」
+      if (split) {
+        if (stops === null) return setDirectionStops(index, directionAxis(line, direction), reverse);
+        toast("上下行分离线路需要保留两个方向的站表；要取消分离请用「重建方向」");
+        return;
+      }
       delete line.direction_stops[direction.label];
+      if (line.direction_minutes) delete line.direction_minutes[direction.label];
       delete state.dirFlip[directionFlipKey(line, direction.label)];
       if (!Object.keys(line.direction_stops).length) line.direction_stops = {};
       touch();
@@ -2433,14 +2877,24 @@
     const chosen = new Set(stops);
     const axis = directionAxis(line, direction);
     const key = directionFlipKey(line, direction.label);
-    const flipped = reverse ? !isDirectionFlipped(line, direction, axis) : isDirectionFlipped(line, direction, axis);
+    // 分离线路的 axis 就是该方向自身的站表顺序，「反向」直接取倒序，不沿用方向翻转态
+    const flipped = split
+      ? Boolean(reverse)
+      : (reverse ? !isDirectionFlipped(line, direction, axis) : isDirectionFlipped(line, direction, axis));
     state.dirFlip[key] = flipped;
     const ordered = (flipped ? [...axis].reverse() : axis).filter((station) => chosen.has(station));
     if (ordered.length < 2) {
       toast("至少需要保留 2 个停靠站");
       return;
     }
+    const previousStops = Array.isArray(line.direction_stops[direction.label]) ? line.direction_stops[direction.label] : [];
+    const previousMinutes = Array.isArray(line.direction_minutes?.[direction.label]) ? line.direction_minutes[direction.label] : [];
     line.direction_stops[direction.label] = ordered;
+    // 停靠站表变了，该方向的区间分钟按新的相邻站重新切分
+    if (!line.direction_minutes) line.direction_minutes = {};
+    line.direction_minutes[direction.label] = previousStops.length
+      ? refineDirectionMinutes(line, ordered, previousStops, previousMinutes)
+      : minutesAlongStops(line, ordered);
     touch();
     renderProps();
   }
@@ -2510,6 +2964,7 @@
     if (!drag || ev.pointerId !== drag.pointerId || !drag.svg) return;
     const line = selectedLine();
     if (!line || (line.ring && ringSize(line) >= 3)) return; // 环线不支持线性拖动排序
+    if (state.mapMetrics?.dragDisabled) return;               // 上下行分离的拆分图不支持拖动排序
     if (!drag.moved && Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY) < 8) return;
     drag.moved = true;
     const rect = drag.svg.getBoundingClientRect();
@@ -2667,7 +3122,7 @@
 
     $("btn-export").addEventListener("click", () => {
       if (!state.doc) return;
-      downloadJson(state.cityName || state.doc.city, JSON.stringify(state.doc, null, 2));
+      downloadJson(state.cityName || state.doc.city, JSON.stringify(serializeDoc(), null, 2));
       toast("已导出城市数据");
     });
 
@@ -3383,6 +3838,7 @@
     if (!line) return;
     if (el.dataset.field === "color2-on") {
       line.color2 = el.checked ? (line.color2 && line.color2 !== "#ffffff" ? line.color2 : "#ffffff") : "";
+      if (!el.checked) line.color2_dir = "";
       touch();
       renderProps();
       renderLineList();
@@ -3406,7 +3862,7 @@
     $("view-json").hidden = view !== "json";
     if (view === "json") {
       $("json-error").hidden = true;
-      $("json-text").value = JSON.stringify(state.doc, null, 2);
+      $("json-text").value = JSON.stringify(serializeDoc(), null, 2);
     } else if (view === "map") {
       renderMap();
       renderStationEditor();
@@ -3671,7 +4127,7 @@
       summary,
       contact,
       base: state.baseDoc,
-      doc: state.doc,
+      doc: serializeDoc(),
     });
 
     button.disabled = false;

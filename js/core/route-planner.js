@@ -145,6 +145,24 @@
       if (throughIds.has(line.id)) continue;
       const count = uniqueCount(line);
       if (count < 2) continue;
+      if (line.directionSplit && !line.ring) {
+        // 上下行分离：按各方向自己的停靠站表与区间分钟建边
+        for (const direction of line.directions) {
+          const stops = line.stopList(direction.label);
+          if (stops.length < 2) continue;
+          const minutes = line.minutesList(direction.label);
+          const sign = engine.directionSign(line, direction);
+          for (let k = 0; k < stops.length - 1; k += 1) {
+            const from = line.stationIndex(stops[k]);
+            const to = line.stationIndex(stops[k + 1]);
+            const value = k < minutes.length ? Number(minutes[k]) : 3;
+            if (value < 0) continue;
+            add([line.id, from], [line.id, to], value, sign, "");
+            add([line.id, to], [line.id, from], value, -sign, "");
+          }
+        }
+        continue;
+      }
       if (line.ring) {
         for (let i = 0; i < count; i += 1) {
           const j = (i + 1) % count;

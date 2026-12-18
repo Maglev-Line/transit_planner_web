@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / "py"))
 import web_api  # noqa: E402
 from transit_planner.core.models import City, CityLibrary  # noqa: E402
 from transit_planner.core.models import Direction, Line, LineError, TransferEndpoint  # noqa: E402
+from transit_planner.core.models import merge_transfer_groups, transfer_merge_clusters  # noqa: E402
 from transit_planner.core import engine  # noqa: E402
 from route_planner import plan_routes  # noqa: E402
 
@@ -212,6 +213,10 @@ def main() -> int:
     check_nanchang()
     check_xiamen()
     check_hongkong()
+    check_macao()
+    check_jinan()
+    check_chengdu()
+    check_color2_direction_and_transfer_merge()
     check_jiaxing()
     check_shaoxing()
     check_luoyang()
@@ -266,6 +271,21 @@ def check_combined_city() -> None:
         for endpoint in engine.transfer_targets(combined_city, "花桥", shanghai_system)
     ), "同城组合应仅将配置的花桥站声明为跨系统共站"
     print(f"[√] 上海-苏州同城组合：{len(shared_names)} 个重名站中仅花桥共站")
+
+    shenzhen_hongkong = call("api_load_city", "深圳-香港")
+    assert shenzhen_hongkong["city"]["combined"], "深圳-香港应以同城组合模式加载"
+    assert shenzhen_hongkong["city"]["parts"] == ["深圳", "香港"]
+    for station, line_id, other_line_id, transfer_station in (
+        ("落馬洲", "hk_m_eastrail_branch", "szn_m4", "福田口岸"),
+        ("罗湖", "szn_m1", "hk_m_eastrail", "羅湖"),
+    ):
+        hints = call("api_transfer_hints", station, line_id)["hints"]
+        assert any(
+            item["id"] == other_line_id and item["transfer"]
+            and item["transferStation"] == transfer_station
+            for item in hints
+        ), f"{station} 应可跨城转乘至 {transfer_station}"
+    print("[√] 深圳-香港同城组合：落馬洲↔福田口岸、羅湖↔罗湖可跨城转乘")
 
     # 共用车站由参与城市的数据声明（数据工坊可编辑），任一城市声明即生效
     with tempfile.TemporaryDirectory() as tmp:
@@ -536,11 +556,16 @@ def check_network_services() -> None:
         for station, systems in duplicate_station_systems.items()
         if len(systems) > 1
     }
-    configured_transfer_groups = {
-        frozenset((endpoint["station"], endpoint["system"]) for endpoint in group)
-        for group in suzhou_doc["transfers"]
-        if not any(endpoint["system"] in (suzhou_doc.get("station_systems") or {}) for endpoint in group)
-    }
+    configured_transfer_groups = set()
+    suzhou_rail_systems = set(suzhou_doc.get("station_systems") or {})
+    for group in suzhou_doc["transfers"]:
+        pairs = frozenset(
+            (endpoint["station"], endpoint["system"])
+            for endpoint in group
+            if endpoint["system"] not in suzhou_rail_systems
+        )
+        if len(pairs) > 1:
+            configured_transfer_groups.add(pairs)
     assert configured_transfer_groups == expected_transfer_groups, (
         "苏州应且仅应声明所有跨系统同名车站为转乘站"
     )
@@ -622,7 +647,16 @@ def check_network_services() -> None:
     shenzhen_line = next(line for line in shenzhen["lines"] if line["id"] == "szn_m2")
     assert shenzhen_line["name"] == "深圳地铁2/8号线"
     assert shenzhen_line["shortName"] == "2/8号线"
-    print("[√] 苏州11号线缩至唯亭—花桥，深圳8号线并入2/8号线")
+    for station, line_id, intercity_station in (
+        ("机场", "szn_m11", "深圳机场"),
+        ("机场北", "szn_m11", "深圳机场北"),
+    ):
+        station_systems = call("api_transfer_hints", station, line_id)["stationSystems"]
+        assert any(
+            item["system"] == "广东城际系统" and item["station"] == intercity_station
+            for item in station_systems
+        ), f"深圳{station}应提示转乘广东城际{intercity_station}"
+    print("[√] 苏州11号线缩至唯亭—花桥，深圳8号线并入2/8号线；深圳机场/机场北可转乘广东城际")
 
 
 def check_wuhu() -> None:
@@ -2064,11 +2098,10 @@ def check_hongkong() -> None:
     assert lrt["id"] == "hk_lrt_505" and lrt["name"] == "香港輕鐵505"
     assert lrt["short_name"] == "輕鐵505" and lrt["type"] == "tram"
     assert lrt["color"] == "#C5242B" and lrt["system"] == "轻铁系统"
-    assert lrt["stations"] == [
-        "三聖", "兆麟", "安定", "市中心", "屯門", "建安", "山景（南）", "山景（北）", "鳴琴",
-        "石排", "新圍", "良景", "田景", "建生", "青松", "麒麟", "兆康",
-    ]
-    assert lrt["travel_minutes"] == [3.0] * 16
+    assert "stations" not in lrt and "travel_minutes" not in lrt, \
+        "上下行分离的线路只写双方向站表，不写总站表"
+    assert lrt["direction_minutes"]["兆康方向"] == [3.0] * 7 + [6.0] + [3.0] * 7
+    assert lrt["direction_minutes"]["三聖方向"] == [6.0] + [3.0] * 6 + [9.0] + [3.0] * 5
     assert lrt["direction_stops"]["兆康方向"] == [
         "三聖", "兆麟", "安定", "市中心", "屯門", "建安", "山景（南）", "山景（北）",
         "石排", "新圍", "良景", "田景", "建生", "青松", "麒麟", "兆康",
@@ -2208,13 +2241,13 @@ def check_hongkong() -> None:
     assert lrt751["short_name"] == "輕鐵751" and lrt751["type"] == "tram"
     assert lrt751["color"] == "#E7792B" and lrt751["system"] == "轻铁系统"
     assert lrt751["headway_rush"] == 15 and lrt751["headway_normal"] == 15
-    assert lrt751["stations"] == [
+    assert lrt751["direction_stops"]["天逸方向"] == [
         "友愛", "安定", "市中心", "屯門", "河田", "蔡意橋", "澤豐", "屯門醫院", "兆康",
         "藍地", "泥圍", "鐘屋村", "洪水橋", "坑尾村", "天水圍", "天慈", "天湖", "銀座",
         "天榮", "翠湖", "頌富", "天富", "天逸",
     ]
-    assert lrt751["travel_minutes"] == [3.0] * 22
-    assert lrt751["direction_stops"]["天逸方向"] == lrt751["stations"]
+    assert "stations" not in lrt751 and "travel_minutes" not in lrt751
+    assert lrt751["direction_minutes"]["天逸方向"] == [3.0] * 22
     assert lrt751["direction_stops"]["友愛方向"] == [
         "天逸", "天富", "頌富", "翠湖", "天榮", "銀座", "天湖", "天慈", "天水圍",
         "坑尾村", "洪水橋", "鐘屋村", "泥圍", "藍地", "兆康", "屯門醫院", "澤豐",
@@ -2241,6 +2274,393 @@ def check_hongkong() -> None:
         for item in lrt761p_hints
     ), "香港輕鐵761P应可在元朗转乘屯馬線"
     print("[√] 香港：地铁11条、机场快线、轻铁11条共161个去重站点，双向环行与换乘正常")
+
+
+def check_macao() -> None:
+    """澳门：验证轻轨三条线路的类型、站序、班距与横琴国铁转乘。"""
+    doc = call("api_city_json", "澳门")["city"]
+    result = call("api_validate_city", json.dumps(doc, ensure_ascii=False))
+    assert result["valid"], f"澳门线路数据应通过校验：{result['errors']}"
+    assert doc["systems"] == ["轻轨系统"], "澳门应登记轻轨系统"
+    expected = [
+        ("mo_lrt_taipa", "澳門輕軌氹仔線", "#93D017", [
+            "媽閣", "海洋", "馬會", "運動場", "排角", "路氹西", "蓮花",
+            "協和醫院", "東亞運", "路氹東", "科大", "機場", "氹仔碼頭",
+        ]),
+        ("mo_lrt_seac_pai_van", "澳門輕軌石排灣線", "#8465BE", ["協和醫院", "石排灣"]),
+        ("mo_lrt_hengqin", "澳門輕軌橫琴線", "#B22C3B", ["蓮花", "橫琴"]),
+    ]
+    for index, (line_id, name, color, stations) in enumerate(expected):
+        line = doc["lines"][index]
+        assert line["id"] == line_id and line["name"] == name
+        assert line["type"] == "apm", f"{name} 线路类型应为 APM"
+        assert line["color"] == color and line["system"] == "轻轨系统"
+        assert line["headway_rush"] == 15 and line["headway_normal"] == 15
+        assert line["first_train"] == "06:30" and line["last_train"] == "00:30"
+        assert line["stations"] == stations
+        assert line["travel_minutes"] == [3.0] * (len(stations) - 1)
+    city = call("api_load_city", "澳门")
+    assert city["city"]["lineCount"] == 3 and city["city"]["stationCount"] == 15
+    hints = call("api_transfer_hints", "協和醫院", "mo_lrt_seac_pai_van")["hints"]
+    assert any(item["id"] == "mo_lrt_taipa" and not item["transfer"] for item in hints), \
+        "澳門輕軌石排灣線与氹仔線应可在協和醫院同站换乘"
+    hengqin = call("api_transfer_hints", "橫琴", "mo_lrt_hengqin")["stationSystems"]
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "横琴"
+        for item in hengqin
+    ), "澳門輕軌橫琴線橫琴站应提示转乘国铁横琴"
+    print("[√] 澳门：氹仔線、石排灣線、橫琴線共3条轻轨线路，15个去重站点，APM 类型与换乘正常")
+
+
+def check_jinan() -> None:
+    """济南：验证地铁、有轨电车、云巴环线及国铁/跨系统转乘。"""
+    doc = call("api_city_json", "济南")["city"]
+    result = call("api_validate_city", json.dumps(doc, ensure_ascii=False))
+    assert result["valid"] and not result["warnings"], f"济南线路数据应无警告：{result['warnings']}"
+    assert doc["systems"] == ["地铁系统", "有轨电车系统", "云巴系统", "快速公交系统"]
+    assert doc["station_systems"]["国家铁路系统"]["stations"] == [
+        "济南", "济南西", "济南东", "大明湖",
+    ]
+    metro = [
+        ("jn_m1", "济南轨道交通1号线", "#B3499B", 11),
+        ("jn_m2", "济南轨道交通2号线", "#EFA93D", 19),
+        ("jn_m3", "济南轨道交通3号线", "#18469D", 18),
+        ("jn_m4", "济南轨道交通4号线", "#2F9248", 33),
+        ("jn_m6", "济南轨道交通6号线", "#26BFF0", 17),
+        ("jn_m8", "济南轨道交通8号线", "#62449B", 14),
+    ]
+    for line_id, name, color, station_count in metro:
+        line = next(item for item in doc["lines"] if item["id"] == line_id)
+        assert line["name"] == name and line["type"] == "metro"
+        assert line["color"] == color and line["system"] == "地铁系统"
+        assert line["headway_rush"] == 4 and line["headway_normal"] == 8
+        assert line["first_train"] == "06:00" and line["last_train"] == "22:30"
+        assert len(line["stations"]) == station_count
+        assert line["travel_minutes"] == [3.0] * (station_count - 1)
+    jiyang = next(item for item in doc["lines"] if item["id"] == "jn_tram_jiyang")
+    assert jiyang["type"] == "tram" and jiyang["color"] == "#5AC4BD"
+    assert jiyang["system"] == "有轨电车系统"
+    assert (jiyang["headway_rush"], jiyang["headway_normal"]) == (15, 15)
+    assert (jiyang["first_train"], jiyang["last_train"]) == ("06:30", "21:00")
+    assert jiyang["stations"][0] == "济南东站" and jiyang["stations"][-1] == "济阳北"
+    assert jiyang["travel_minutes"] == [10.0, 3.0, 3.0, 3.0, 3.0, 10.0, 10.0, 3.0, 3.0, 3.0], \
+        "济南东站与回河两端区间应各记 10 分钟"
+    yunba = next(item for item in doc["lines"] if item["id"] == "jn_cloudrail_1")
+    assert yunba["type"] == "cloudrail" and yunba["color"] == "#277BA2"
+    assert yunba["system"] == "云巴系统" and yunba["ring"] is True
+    assert (yunba["headway_rush"], yunba["headway_normal"]) == (9, 9)
+    assert (yunba["first_train"], yunba["last_train"]) == ("06:00", "22:00")
+    assert len(yunba["stations"]) == 33
+    assert yunba["travel_minutes"] == [3.0] * 33, "云巴区间运行时长应为 3 分钟"
+    assert yunba["stations"][0] == yunba["stations"][-1] == "徐马"
+    assert [item["label"] for item in yunba["directions"]] == ["逆时针", "顺时针"]
+    city = call("api_load_city", "济南")
+    assert city["city"]["lineCount"] == 21 and city["city"]["stationCount"] == 356
+    ccw = call("api_reachable", "jn_cloudrail_1", "逆时针", "彭家庄")["stations"]
+    assert len(ccw) == 31 and ccw[0] == "历城二中唐冶校区" and ccw[-1] == "唐冶东路", \
+        "云巴逆时针应沿站表顺序绕行整圈"
+    east = call("api_transfer_hints", "济南东站", "jn_m3")
+    assert any(item["id"] == "jn_tram_jiyang" and item["transfer"] for item in east["hints"]), \
+        "济南东站应可在3号线与济阳线之间有轨电车系统转乘"
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "济南东"
+        for item in east["stationSystems"]
+    ), "济南东站应提示转乘国铁济南东"
+    for station, line_id, rail in [
+        ("济南站北", "jn_m2", "济南"),
+        ("济南西站西广场", "jn_m4", "济南西"),
+    ]:
+        systems = call("api_transfer_hints", station, line_id)["stationSystems"]
+        assert any(
+            item["system"] == "国家铁路系统" and item["station"] == rail
+            for item in systems
+        ), f"{station} 应提示转乘国铁{rail}"
+    pengjiazhuang = call("api_transfer_hints", "彭家庄", "jn_cloudrail_1")["hints"]
+    assert {item["id"] for item in pengjiazhuang if item["transfer"]} >= {"jn_m2", "jn_m4"}, \
+        "云巴彭家庄应可跨系统转乘地铁2号线与4号线"
+    tangye = call("api_transfer_hints", "唐冶", "jn_cloudrail_1")["hints"]
+    assert any(item["id"] == "jn_m4" and item["transfer"] for item in tangye), \
+        "云巴唐冶应可跨系统转乘地铁4号线"
+
+    brt_lines = [item for item in doc["lines"] if item["system"] == "快速公交系统"]
+    assert len(brt_lines) == 13, f"济南应有13条快速公交线路：{len(brt_lines)}"
+    assert all(
+        item["type"] == "bus" and item["color"] == "#54C0FF"
+        and item["headway_rush"] == 8 and item["headway_normal"] == 8
+        for item in brt_lines
+    ), "BRT 应统一为公交类型、浅蓝标志色与8分钟班距"
+    for line_id, name, first, last, station_count, start, end in [
+        ("jn_brt_1", "济南公交BRT1号线", "05:10", "00:00", 28, "济南西站公交枢纽", "全福立交桥西"),
+        ("jn_brt_5", "济南公交BRT5号线", "06:00", "00:00", 30, "济南站", "龙驰路龙鼎大道"),
+        ("jn_brt_11", "济南公交BRT11号线", "05:30", "23:00", 18, "全福立交桥", "济南东站公交西枢纽"),
+        ("jn_brt_13", "济南公交BRT13号线", "06:30", "20:00", 22, "黄岗路", "青岛路公交车场"),
+    ]:
+        line = next(item for item in doc["lines"] if item["id"] == line_id)
+        assert line["name"] == name
+        assert line["short_name"] == name.replace("济南公交", "")
+        assert (line["first_train"], line["last_train"]) == (first, last)
+        assert len(line["stations"]) == station_count
+        assert line["travel_minutes"] == [3.0] * (station_count - 1)
+        assert line["stations"][0] == start and line["stations"][-1] == end
+
+    brt_transfers = [
+        group for group in doc["transfers"]
+        if any(endpoint["system"] == "快速公交系统" for endpoint in group)
+    ]
+    assert len(brt_transfers) == 40, f"BRT 应有40组转乘站对：{len(brt_transfers)}"
+    west_hub = next(group for group in brt_transfers if any(
+        endpoint["station"] == "济南西站公交枢纽" for endpoint in group
+    ))
+    assert {endpoint["system"] for endpoint in west_hub} == {
+        "快速公交系统", "地铁系统", "国家铁路系统",
+    }, "济南西站公交枢纽应把 BRT、地铁与国家铁路写在同一转乘组"
+    east_hub = next(group for group in brt_transfers if any(
+        endpoint["station"] == "济南东站公交西枢纽" for endpoint in group
+    ))
+    assert len(east_hub) == 4 and {endpoint["system"] for endpoint in east_hub} == {
+        "快速公交系统", "地铁系统", "有轨电车系统", "国家铁路系统",
+    }, "济南东站公交西枢纽应为四端转乘组"
+    assert len([
+        group for group in brt_transfers
+        if any(endpoint["system"] == "地铁系统" and endpoint["station"] == "张马屯"
+               for endpoint in group)
+    ]) == 3, "张马屯的多个 BRT 车站应各自成组，不合并成同系统互转"
+
+    jinan_station_hints = call("api_transfer_hints", "济南站", "jn_brt_5")
+    assert any(item["id"] == "jn_m2" and item["transfer"]
+               for item in jinan_station_hints["hints"]), \
+        "BRT5 济南站应可跨系统转乘地铁2号线济南站北"
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "济南"
+        for item in jinan_station_hints["stationSystems"]
+    ), "BRT5 济南站应提示转乘国铁济南"
+    east_brt = call("api_transfer_hints", "济南东站公交西枢纽", "jn_brt_11")
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "济南东"
+        for item in east_brt["stationSystems"]
+    ), "济南东站公交西枢纽应提示转乘国铁济南东"
+    print("[√] 济南：6条地铁、1条有轨电车、1条云巴环线、13条BRT共356个去重站点，"
+          "国铁与跨系统转乘正常")
+
+
+def check_chengdu() -> None:
+    """成都：验证地铁（含支线、7号线环线、S3号线）、有轨电车与 BRT（Q/F 单向停靠）。"""
+    doc = call("api_city_json", "成都")["city"]
+    result = call("api_validate_city", json.dumps(doc, ensure_ascii=False))
+    assert result["valid"] and not result["warnings"], f"成都线路数据应无警告：{result['warnings']}"
+    assert doc["systems"] == ["地铁系统", "有轨电车系统", "快速公交系统"]
+    assert doc["region"] == "西南"
+    stations = {
+        name
+        for line in doc["lines"]
+        for name in (
+            line["stations"] if line.get("stations")
+            else [station for stops in line["direction_stops"].values() for station in stops]
+        )
+    }
+    assert len(stations) == 762, f"成都应有 762 个去重站点：{len(stations)}"
+    assert sum(1 for line in doc["lines"] if line["system"] == "地铁系统") == 18
+
+    metro = [
+        ("cd_m1", "成都地铁1号线", "#380096", 33),
+        ("cd_m1b", "成都地铁1号线支线", "#380096", 24),
+        ("cd_m2", "成都地铁2号线", "#FA633B", 33),
+        ("cd_m3", "成都地铁3号线", "#D6026B", 37),
+        ("cd_m4", "成都地铁4号线", "#00AF60", 30),
+        ("cd_m5", "成都地铁5号线", "#A14794", 41),
+        ("cd_m6", "成都地铁6号线", "#BA7530", 56),
+        ("cd_m7", "成都地铁7号线", "#72D1DD", 32),
+        ("cd_m8", "成都地铁8号线", "#9EC400", 32),
+        ("cd_m9", "成都地铁9号线", "#EAAF0F", 13),
+        ("cd_m10", "成都地铁10号线", "#0051BA", 19),
+        ("cd_m13", "成都地铁13号线", "#B3A432", 21),
+        ("cd_m17", "成都地铁17号线", "#84E2A8", 21),
+        ("cd_m18", "成都地铁18号线", "#26686D", 12),
+        ("cd_m19", "成都地铁19号线", "#9EA1DB", 22),
+        ("cd_m27", "成都地铁27号线", "#00A3E0", 22),
+        ("cd_m30", "成都地铁30号线", "#E37591", 22),
+        ("cd_s3", "成都地铁S3号线", "#878787", 6),
+    ]
+    for line_id, name, color, station_count in metro:
+        line = next(item for item in doc["lines"] if item["id"] == line_id)
+        assert line["name"] == name and line["type"] == "metro"
+        assert line["color"] == color and line["system"] == "地铁系统"
+        assert line["headway_rush"] == 3 and line["headway_normal"] == 5
+        assert line["first_train"] == "06:10" and line["last_train"] == "22:50"
+        assert len(line["stations"]) == station_count
+        assert line["travel_minutes"] == [3.0] * (station_count - 1)
+
+    ring = next(item for item in doc["lines"] if item["id"] == "cd_m7")
+    assert ring["ring"] is True
+    assert ring["stations"][0] == ring["stations"][-1] == "火车北站"
+    assert [item["label"] for item in ring["directions"]] == ["逆时针", "顺时针"]
+    assert ring["directions"][1]["reverse"] is True, "7号线列表顺序为逆时针，另一方向应为顺时针"
+
+    branch = next(item for item in doc["lines"] if item["id"] == "cd_m1b")
+    assert branch["stations"][-3:] == ["四河", "广都", "五根松"], "1号线支线应在四河之后分岔"
+    assert branch["directions"][0]["terminal"] == "五根松"
+
+    tram = next(item for item in doc["lines"] if item["id"] == "cd_tram_2")
+    assert tram["type"] == "tram" and tram["system"] == "有轨电车系统"
+    assert tram["color"] == "#80BB35" and len(tram["stations"]) == 22
+    assert (tram["first_train"], tram["last_train"]) == ("06:10", "22:00")
+    tram_branch = next(item for item in doc["lines"] if item["id"] == "cd_tram_2b")
+    assert tram_branch["stations"][0] == "新业路" and tram_branch["stations"][-1] == "仁和"
+
+    west = next(group for group in doc["transfers"] if any(
+        endpoint["system"] == "有轨电车系统" and endpoint["station"] == "成都西站"
+        for endpoint in group
+    ))
+    assert len(west) == 3 and {endpoint["system"] for endpoint in west} == {
+        "地铁系统", "有轨电车系统", "国家铁路系统",
+    }, "成都西站应把地铁、有轨电车与国家铁路写在同一转乘组"
+    assert any(
+        endpoint["system"] == "有轨电车系统" and endpoint["station"] == "交大犀浦校区"
+        for group in doc["transfers"] for endpoint in group
+        if any(other["station"] == "交大兴业北街" for other in group)
+    ), "有轨电车交大犀浦校区应转乘地铁交大兴业北街"
+    assert any(
+        endpoint["system"] == "国家铁路系统" and endpoint["station"] == "天府机场"
+        for endpoint in next(group for group in doc["transfers"] if any(
+            item["station"] == "天府机场1号2号航站楼" for item in group
+        ))
+    ), "18号线天府机场1号2号航站楼应提示转乘国铁天府机场"
+
+    city = call("api_load_city", "成都")
+    assert city["city"]["lineCount"] == 43 and city["city"]["stationCount"] == 762
+    hints = call("api_transfer_hints", "火车北站", "cd_m1")
+    assert any(
+        item["system"] == "国家铁路系统" and item["station"] == "成都"
+        for item in hints["stationSystems"]
+    ), "成都地铁火车北站应提示转乘国铁成都"
+    ziyang = call("api_load_city", "资阳")
+    assert ziyang["lines"][0]["id"] == "cd_s3", "资阳（复用成都数据）应把 S3 号线置顶"
+    assert ziyang["city"]["lineCount"] == 43
+
+    brt_lines = [item for item in doc["lines"] if item["system"] == "快速公交系统"]
+    assert len(brt_lines) == 23, f"成都应有 23 条快速公交线路：{len(brt_lines)}"
+    assert all(
+        item["type"] == "bus" and item["color"] == "#54C0FF"
+        and item["headway_rush"] == 5 and item["headway_normal"] == 10
+        for item in brt_lines
+    ), "成都 BRT 应统一为公交类型、浅蓝标志色与高峰5／平峰10分钟班距"
+    k1 = next(item for item in brt_lines if item["id"] == "cd_brt_k1")
+    assert k1["ring"] is True and len(k1["stations"]) == 30
+    assert k1["stations"][0] == k1["stations"][-1] == "金沙公交站"
+    assert [item["label"] for item in k1["directions"]] == ["单向环行"]
+    assert (k1["first_train"], k1["last_train"]) == ("05:45", "00:30")
+    k3 = next(item for item in brt_lines if item["id"] == "cd_brt_k3")
+    assert "stations" not in k3 and "travel_minutes" not in k3, "上下行分离线路只写双方向站表"
+    assert list(k3["direction_stops"]) == ["新都客运枢纽方向", "荷花池公交站方向"]
+    outbound = k3["direction_stops"]["新都客运枢纽方向"]
+    inbound = k3["direction_stops"]["荷花池公交站方向"]
+    assert len(outbound) == 25 and len(inbound) == 27
+    assert outbound[0] == "荷花池公交站" and outbound[-1] == "新都客运枢纽"
+    assert inbound[0] == "新都客运枢纽" and inbound[-1] == "荷花池公交站"
+    assert "地铁人民北路站" in outbound and "地铁人民北路站" not in inbound, \
+        "K3 的地铁人民北路站应仅去程（Q）停靠"
+    assert "火车北站东" in inbound and "火车北站东" not in outbound, \
+        "K3 的火车北站东应仅返程（F）停靠"
+    assert k3["direction_minutes"]["新都客运枢纽方向"] == [3.0] * 24
+    assert k3["direction_minutes"]["荷花池公交站方向"] == [3.0] * 26
+    assert call("api_pick_direction", "cd_brt_k3", "荷花池公交站", "新都客运枢纽")["direction"] \
+        == "新都客运枢纽方向"
+    assert call("api_pick_direction", "cd_brt_k3", "新都客运枢纽", "荷花池公交站")["direction"] \
+        == "荷花池公交站方向"
+    qujian = next(item for item in brt_lines if item["id"] == "cd_brt_k8_qujian")
+    assert len(qujian["stations"]) == 5 and qujian["ring"] is False
+    assert [item["label"] for item in qujian["directions"]] == ["地铁马超西路站方向"]
+    assert (qujian["first_train"], qujian["last_train"]) == ("06:06", "07:54")
+    print("[√] 成都：18条地铁（含1号线支线、7号线环线、S3号线）、2条有轨电车与23条BRT共762个去重站点，"
+          "Q/F 单向停靠与国铁／跨系统转乘正常")
+
+
+def check_color2_direction_and_transfer_merge() -> None:
+    """双色方向（工坊线路图）与三端及以上转乘组的合并规则。"""
+    for city, line_id, expected in [
+        ("上海", "sh_maglev", ""),
+        ("上海", "sh_rail_jinshan", "h"),
+        ("杭州", "hs_intercity", "h"),
+        ("绍兴", "hs_intercity", "h"),
+        ("贵阳", "gy_ring_rail", "h"),
+    ]:
+        doc = call("api_city_json", city)["city"]
+        line = next(item for item in doc["lines"] if item["id"] == line_id)
+        assert str(line.get("color2_dir") or "") == expected, \
+            f"{city}{line_id} 的双色方向应为「{expected or '纵向分带'}」"
+
+    shanghai = call("api_city_json", "上海")["city"]
+    broken = json.loads(json.dumps(shanghai, ensure_ascii=False))
+    broken["lines"][0]["color2_dir"] = "x"
+    warned = call("api_validate_city", json.dumps(broken, ensure_ascii=False))
+    assert warned["valid"] and any("color2_dir" in item for item in warned["warnings"]), \
+        "非法的双色方向应给出提醒而不阻断校验"
+
+    def endpoints(*pairs):
+        return [TransferEndpoint(station=station, system=system) for station, system in pairs]
+
+    chain = [
+        endpoints(("甲", "地铁系统"), ("甲", "国家铁路系统")),
+        endpoints(("甲", "国家铁路系统"), ("甲", "城际系统")),
+    ]
+    assert transfer_merge_clusters(chain) == [[0, 1]], "A-B、B-C 且三端系统互异时应合并"
+    merged = merge_transfer_groups(chain)
+    assert len(merged) == 1 and [item.system for item in merged[0]] == [
+        "地铁系统", "国家铁路系统", "城际系统",
+    ], "合并后的转乘组应在一对方括号内包含三个系统端点"
+    fan_same = [
+        endpoints(("甲", "地铁系统"), ("乙", "国家铁路系统")),
+        endpoints(("甲", "地铁系统"), ("丙", "国家铁路系统")),
+    ]
+    assert transfer_merge_clusters(fan_same) == [], "A-B、A-C 且 B、C 同系统时不应合并"
+    fan_cross = [
+        endpoints(("甲", "地铁系统"), ("乙", "国家铁路系统")),
+        endpoints(("甲", "地铁系统"), ("丙", "城际系统")),
+    ]
+    assert transfer_merge_clusters(fan_cross) == [[0, 1]], "A-B、A-C 且 B、C 分属不同系统时应合并"
+
+    unmerged = json.loads(json.dumps(shanghai, ensure_ascii=False))
+    unmerged["transfers"] = [
+        [{"system": "地铁系统", "station": "上海南站"},
+         {"system": "国家铁路系统", "station": "上海南"}],
+        [{"system": "国家铁路系统", "station": "上海南"},
+         {"system": "金山铁路系统", "station": "上海南"}],
+    ]
+    result = call("api_validate_city", json.dumps(unmerged, ensure_ascii=False))
+    assert result["valid"] and any(
+        "transfers 第 1、2 组可合并为一组" in item for item in result["warnings"]
+    ), "校验应提示可合并的转乘组"
+
+    for city, station, systems in [
+        ("上海", "上海南", ("地铁系统", "金山铁路系统", "国家铁路系统")),
+        ("杭州", "杭州南", ("地铁系统", "国家铁路系统", "城际系统")),
+        ("绍兴", "绍兴", ("地铁系统", "国家铁路系统", "城际系统")),
+        ("香港", "九龍", ("地铁系统", "国家铁路系统", "机场快线系统")),
+    ]:
+        doc = call("api_city_json", city)["city"]
+        group = next((
+            item for item in doc["transfers"]
+            if any(endpoint["station"] == station and endpoint["system"] in systems for endpoint in item)
+        ), None)
+        assert group is not None and all(
+            any(endpoint["system"] == system for endpoint in group) for system in systems
+        ), f"{city}{station} 的三端转乘站对应写在同一组内"
+
+    for path in sorted(Path(web_api.DATA_DIR).glob("*.json")):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        groups = [
+            [TransferEndpoint(station=str(endpoint["station"]), system=str(endpoint["system"]))
+             for endpoint in group if isinstance(endpoint, dict)]
+            for group in doc.get("transfers", [])
+        ]
+        assert transfer_merge_clusters(groups) == [], f"{path.name} 仍有可合并的转乘组"
+
+    call("api_load_city", "绍兴")
+    hints = call("api_transfer_hints", "火车站", "sx_m1")["hints"]
+    assert any(item["system"] == "城际系统" and item["transfer"] for item in hints), \
+        "合并后绍兴火车站应同时提示转乘国铁与城际系统"
+    print("[√] 双色方向：磁浮纵向分带、国铁城际横向一段一色；"
+          "三端转乘组已按「系统互异才合并」规范化")
 
 
 def check_shaoxing() -> None:
@@ -4345,7 +4765,8 @@ def check_station_systems() -> None:
 
     hints = call("api_transfer_hints", "广州南站", "gz_m2")
     names = {item["system"]: item for item in hints["stationSystems"]}
-    assert names["广东城际系统"]["station"] == "广州南", f"应提示转乘广东城际系统的广州南站：{names}"
+    assert names["广东城际系统"]["station"] == "番禺", f"应提示转乘广东城际系统的番禺站：{names}"
+    assert names["国家铁路系统"]["station"] == "广州南", f"应提示转乘国铁广州南：{names}"
     assert names["国家铁路系统"]["typeLabel"] == "国家铁路", "国铁系统提示应带类型文字"
     assert not any(hint.get("system") in names for hint in hints["hints"]), "强互通系统不应作为可乘坐线路返回"
 
@@ -4366,6 +4787,55 @@ def check_station_systems() -> None:
     assert wuhan_names["国家铁路系统"]["station"] == "汉口", \
         f"异名车站应继承国铁转乘提示：{wuhan_names}"
     print("[√] 强互通系统：转乘提示可用、不进线路库，珠三角无所属系统的转乘站已登记为广东城际系统")
+
+    gzfs = call("api_city_json", "广州-佛山")["city"]
+    call("api_load_city", "广州-佛山")
+    kept = [
+        group for group in gzfs["transfers"]
+        if not any(endpoint["system"] == "广东城际系统" for endpoint in group)
+    ]
+    assert len(kept) == 13, f"不含广东城际的13组转乘站对应全部保留：实际 {len(kept)}"
+    for station, line_id, rail_station in (
+        ("广州火车站", "gz_m2", "广州"),
+        ("广州东站", "gz_m1", "广州东"),
+        ("庆盛", "gz_m4", "南沙北"),
+        ("顺德学院站", "fs_m3", "顺德学院"),
+        ("佛山站", "fs_m2", "佛山"),
+        ("新塘", "gz_m13", "新塘南"),
+    ):
+        systems = call("api_transfer_hints", station, line_id)["stationSystems"]
+        assert any(
+            item["system"] == "国家铁路系统" and item["station"] == rail_station
+            for item in systems
+        ), f"{station} 应提示转乘国铁{rail_station}：{systems}"
+        group = next(
+            (item for item in gzfs["transfers"]
+             if any(endpoint["system"] == "地铁系统" and endpoint["station"] == station
+                    for endpoint in item)),
+            None,
+        )
+        assert group is not None and len(group) == 2, f"{station} 应保留两端转乘站对：{group}"
+        assert all(endpoint["system"] != "广东城际系统" for endpoint in group), \
+            f"{station} 的转乘站对不应包含广东城际系统：{group}"
+    declared_rail = set(gzfs["station_systems"]["国家铁路系统"]["stations"])
+    used_rail = {
+        endpoint["station"] for group in gzfs["transfers"] for endpoint in group
+        if endpoint["system"] == "国家铁路系统"
+    }
+    assert declared_rail == used_rail, \
+        f"国铁站表应只保留转乘站对中出现的车站：多余 {declared_rail - used_rail}"
+    for station, line_id, expected in (
+        ("佛山西站", "fs_f3", (("国家铁路系统", "佛山西"), ("广东城际系统", "佛山西"))),
+        ("广州南站", "gz_m2", (("国家铁路系统", "广州南"), ("广东城际系统", "番禺"))),
+        ("广州北站", "gz_m9", (("国家铁路系统", "广州北"), ("广东城际系统", "花都"))),
+        ("石潭", "gz_m14", (("国家铁路系统", "广州白云"), ("广东城际系统", "广州白云"))),
+        ("新塘南", "", (("国家铁路系统", "新塘南"),)),
+    ):
+        systems = call("api_transfer_hints", station, line_id)["stationSystems"]
+        names = {(item["system"], item["station"]) for item in systems}
+        for pair in expected:
+            assert pair in names, f"{station} 应提示转乘 {pair[0]} {pair[1]}：{names}"
+    print("[√] 广州-佛山：21组城际站对按新表重建，13组非城际站对（含6组国铁换乘）保留")
 
 
 if __name__ == "__main__":

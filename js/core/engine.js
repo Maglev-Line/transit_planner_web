@@ -140,6 +140,14 @@
 
   /** 返回乘车方向沿站表的走向：+1 升序，-1 降序（环线按 reverse 决定）。 */
   function directionSign(line, direction) {
+    if (line.direction_stops && Object.keys(line.direction_stops).length) {
+      const own = line.stopList(direction.label);
+      if (own.length) {
+        // 上下行分离：第一个有站表的方向视为正向，其余视为反向（站表按各自行车顺序记录）
+        const first = line.directions.find((item) => line.stopList(item.label).length);
+        return first && direction.label === first.label ? 1 : -1;
+      }
+    }
     if (direction.terminal !== null && direction.terminal !== undefined) {
       const idx = line.stationIndex(direction.terminal);
       return idx === line.stations.length - 1 ? 1 : -1;
@@ -218,6 +226,19 @@
     let minutes = 0;
     for (let k = lo; k < hi; k += 1) minutes += Number(line.travel_minutes[k]);
     return minutes;
+  }
+
+  /** 方向停靠站表内两站之间的运行分钟：优先用该方向的区间分钟，缺失时退回总站表。 */
+  function stopsSectionMinutes(line, direction, stops, fromI, toI) {
+    const lo = Math.min(fromI, toI);
+    const hi = Math.max(fromI, toI);
+    const minutes = line.minutesList(direction.label);
+    if (minutes.length >= hi) {
+      let total = 0;
+      for (let k = lo; k < hi; k += 1) total += minutes[k];
+      return total;
+    }
+    return sectionMinutes(line, stops[lo], stops[hi]);
   }
 
   /** 快车从 a 到 b 的运行分钟。 */
@@ -309,7 +330,7 @@
       const fromI = ownStops.indexOf(fromStation);
       const toI = ownStops.indexOf(toStation);
       if (fromI === toI) throw new LineError("起点与终点相同");
-      minutes = sectionMinutes(line, fromStation, toStation);
+      minutes = stopsSectionMinutes(line, direction, ownStops, fromI, toI);
       stops = fromI < toI
         ? ownStops.slice(fromI, toI + 1)
         : ownStops.slice(toI, fromI + 1).reverse();
@@ -511,6 +532,14 @@
       }
     }
     if (!candidates.length) return null;
+    // 方向自带停靠站表时：该方向站表内的行车顺序就是行进方向，据此判断
+    for (const direction of candidates) {
+      const own = line.stopList(direction.label);
+      if (own.includes(fromStation) && own.includes(toStation)
+        && own.indexOf(fromStation) < own.indexOf(toStation)) {
+        return direction;
+      }
+    }
     const ascending = toIdx > fromIdx;
     for (const direction of candidates) {
       let sign;
