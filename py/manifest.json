@@ -80,6 +80,11 @@
       "region": "华北"
     },
     {
+      "name": "廊坊",
+      "file": "北京.json",
+      "region": "华北"
+    },
+    {
       "name": "呼和浩特",
       "file": "呼和浩特.json",
       "region": "华北"

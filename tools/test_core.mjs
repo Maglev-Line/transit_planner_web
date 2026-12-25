@@ -77,6 +77,9 @@ check(withManifest.cityRegions.成都 === "西南", "成都应归入西南地区
 check(withManifest.cities.includes("资阳"), "城市列表应包含与成都共用数据的资阳");
 check(withManifest.cityFiles.成都 === "成都", "成都应映射到独立数据文件");
 check(withManifest.cityFiles.资阳 === "成都", "资阳应复用成都的数据文件");
+check(withManifest.cities.includes("廊坊"), "城市列表应包含与北京共用数据的廊坊");
+check(withManifest.cityRegions.廊坊 === "华北", "廊坊应归入华北地区");
+check(withManifest.cityFiles.廊坊 === "北京", "廊坊应复用北京的数据文件");
 check(withManifest.cities.includes("杭州-绍兴"), "城市列表应包含杭州-绍兴同城组合");
 check(withManifest.cities.includes("深圳-香港"), "城市列表应包含深圳-香港同城组合");
 const guangzhouFoshan = manifest.cities.find((city) => city.name === "广州-佛山");
@@ -1193,8 +1196,8 @@ check(macauXieheHints.some((item) => item.id === "mo_lrt_taipa" && !item.transfe
 const jinanDoc = JSON.parse(readFileSync(join(dataDir, "济南.json"), "utf8"));
 TPCore.data.setCityDoc("济南", jinanDoc);
 const jinan = JSON.parse(TPCore.api.api_load_city("济南"));
-check(jinan.ok && jinan.city.lineCount === 21 && jinan.city.stationCount === 356,
-  "济南应加载21条线路和356个去重站点");
+check(jinan.ok && jinan.city.lineCount === 22 && jinan.city.stationCount === 366,
+  "济南应加载22条线路和366个去重站点");
 check(jinanDoc.systems.join("、") === "地铁系统、有轨电车系统、云巴系统、快速公交系统",
   "济南应登记地铁、有轨电车、云巴与快速公交四个系统");
 const jinanValidation = JSON.parse(TPCore.api.api_validate_city(JSON.stringify(jinanDoc)));
@@ -1203,9 +1206,10 @@ check(jinanValidation.valid && jinanValidation.warnings.length === 0,
 const jinanMetroExpectations = [
   ["jn_m1", "济南轨道交通1号线", "#B3499B", 11],
   ["jn_m2", "济南轨道交通2号线", "#EFA93D", 19],
-  ["jn_m3", "济南轨道交通3号线", "#18469D", 18],
+  ["jn_m3", "济南轨道交通3号线", "#18469D", 19],
   ["jn_m4", "济南轨道交通4号线", "#2F9248", 33],
   ["jn_m6", "济南轨道交通6号线", "#26BFF0", 17],
+  ["jn_m6w", "济南轨道交通6号线西段", "#26BFF0", 12],
   ["jn_m8", "济南轨道交通8号线", "#62449B", 14],
 ];
 for (const [id, name, color, stationCount] of jinanMetroExpectations) {
@@ -1273,6 +1277,22 @@ const jinanRailStationSystems = JSON.parse(
 ).stationSystems;
 check(jinanRailStationSystems.some((item) => item.station === "济南"),
   "济南站北应提示转乘国铁济南");
+const jinanLine3 = jinanDoc.lines.find((item) => item.id === "jn_m3");
+check(jinanLine3.stations.slice(-2).join("、") === "遥墙机场南、遥墙机场"
+  && jinanLine3.directions[0].label === "遥墙机场方向",
+  "济南3号线机场南应更名为遥墙机场南并延伸至遥墙机场");
+const jinanLine6West = jinanDoc.lines.find((item) => item.id === "jn_m6w");
+check(jinanLine6West.stations[0] === "北坦"
+  && jinanLine6West.stations[jinanLine6West.stations.length - 1] === "第一医科大学西门"
+  && jinanLine6West.directions.map((item) => item.label).join("/") === "第一医科大学西门方向/北坦方向",
+  "济南6号线西段应为北坦至第一医科大学西门的12站线路");
+const jinanLine6WestHints = JSON.parse(
+  TPCore.api.api_transfer_hints("济南站", "jn_m6w"),
+);
+check(jinanLine6WestHints.stationSystems.some((item) => item.system === "国家铁路系统"
+  && item.station === "济南")
+  && jinanLine6WestHints.hints.some((item) => item.id === "jn_brt_5" && item.transfer),
+  "6号线西段济南站应提示转乘国铁济南与BRT5号线");
 const jinanPengjiazhuangHints = JSON.parse(
   TPCore.api.api_transfer_hints("彭家庄", "jn_cloudrail_1"),
 ).hints;
@@ -1428,6 +1448,73 @@ for (const [station, lineId, expected] of [
       `${station}应提示转乘${system}${name}`);
   }
 }
+
+const guangzhouFoshanCity = TPCore.City.fromDict(guangzhouFoshanDoc);
+const gz12 = guangzhouFoshanCity.line("gz_m12");
+check(gz12.stations.length === 25
+  && gz12.stations[0] === "浔峰岗" && gz12.stations[24] === "大学城南"
+  && gz12.travel_minutes.length === 24
+  && gz12.travel_minutes.every((minutes) => minutes === 3)
+  && !guangzhouFoshanDoc.lines.some((line) => line.id === "gz_m12w"),
+  "广州地铁12号线中段开通后应合并为浔峰岗至大学城南的25站完整线路");
+const gz13 = guangzhouFoshanCity.line("gz_m13");
+check(gz13.stations.length === 34
+  && gz13.stations[0] === "鸦岗" && gz13.stations[19] === "天河公园"
+  && gz13.stations[33] === "新沙"
+  && gz13.directions.map((item) => item.label).join("/") === "新沙方向/鸦岗方向"
+  && gz13.travel_minutes.length === 33,
+  "广州地铁13号线应延伸至鸦岗，既有新塘段顺序不变");
+const jiansheHints = JSON.parse(
+  TPCore.api.api_transfer_hints("建设六马路", "gz_m12"),
+).hints;
+check(jiansheHints.some((item) => item.id === "gz_m5" && !item.transfer
+  && item.boardStation === "淘金"),
+  "建设六马路应通过同站异名与5号线淘金换乘");
+const gz12Full = JSON.parse(TPCore.api.api_evaluate(JSON.stringify({
+  city: "广州-佛山",
+  steps: [{
+    line_id: "gz_m12", direction_label: "大学城南方向",
+    from_station: "浔峰岗", to_station: "大学城南", manual: false,
+  }],
+})));
+check(gz12Full.ok && gz12Full.segments[0].run === 72 && gz12Full.segments[0].stopCount === 24,
+  "广州地铁12号线中段贯通后浔峰岗至大学城南应按24段、每段3分钟计算");
+
+const beijingDoc = JSON.parse(readFileSync(join(dataDir, "北京.json"), "utf8"));
+TPCore.data.setCityDoc("北京", beijingDoc);
+const beijing = JSON.parse(TPCore.api.api_load_city("北京"));
+const beijingCity = TPCore.City.fromDict(beijingDoc);
+const bj22 = beijingCity.line("bj_m22");
+check(bj22.color === "#F5C1C9" && bj22.headway_rush === 9 && bj22.headway_normal === 9
+  && bj22.stations.length === 20 && bj22.stations[0] === "红庙" && bj22.stations[19] === "平谷"
+  && bj22.travel_minutes.length === 19 && bj22.travel_minutes.every((minutes) => minutes === 3)
+  && bj22.directions.map((item) => item.label).join("/") === "平谷方向/红庙方向",
+  "北京地铁22号线应为红庙至平谷的20站线路，使用 #F5C1C9 与9分钟班距");
+const bj22Ride = JSON.parse(TPCore.api.api_evaluate(JSON.stringify({
+  city: "北京",
+  steps: [{
+    line_id: "bj_m22", direction_label: "平谷方向",
+    from_station: "红庙", to_station: "平谷", manual: false,
+  }],
+})));
+check(bj22Ride.ok && bj22Ride.segments[0].run === 57
+  && bj22Ride.segments[0].headway === "9分钟一班",
+  "北京地铁22号线红庙至平谷应按19段、每段3分钟计算");
+const bj14 = beijingCity.line("bj_m14");
+const bjRedMiao = bj14.stations.indexOf("红庙");
+check(bjRedMiao > 0 && bj14.stations[bjRedMiao - 1] === "金台路"
+  && bj14.stations[bjRedMiao + 1] === "大望路"
+  && bj14.stations.length === 34 && bj14.travel_minutes.length === 33,
+  "北京地铁14号线应在金台路与大望路之间新增红庙站");
+const redMiaoHints = JSON.parse(TPCore.api.api_transfer_hints("红庙", "bj_m14")).hints;
+check(redMiaoHints.some((item) => item.id === "bj_m22" && !item.transfer
+  && item.boardStation === "红庙"),
+  "红庙站应可同站换乘北京地铁14号线与22号线");
+const langfang = JSON.parse(TPCore.api.api_load_city("廊坊"));
+check(langfang.ok && langfang.city.lineCount === beijing.city.lineCount
+  && langfang.lines[0].id === "bj_m22"
+  && langfang.lines[0].name === "北京地铁22号线",
+  "廊坊复用北京数据时22号线应置顶");
 
 const shaoxingDoc = JSON.parse(readFileSync(join(dataDir, "绍兴.json"), "utf8"));
 TPCore.data.setCityDoc("绍兴", shaoxingDoc);
@@ -2026,7 +2113,7 @@ for (const [file, station, systems] of multiTerminalExpectations) {
 TPCore.data.setManifest(null);
 const fallback = JSON.parse(TPCore.api.api_init());
 check(fallback.cityCatalog.length === 0, "无清单时不应给出城市目录");
-check(fallback.cities.length === 41, `无清单时应按数据目录列出全部城市，实际 ${fallback.cities.length}`);
+check(fallback.cities.length === 42, `无清单时应按数据目录列出全部城市，实际 ${fallback.cities.length}`);
 check(fallback.cityFiles.佛山 === "广州-佛山", "回退时共用文件映射仍应正确");
 
 // ---- 网页端真实用法：按需注册城市数据后加载 ----
@@ -2150,8 +2237,8 @@ TPCore.data.setCityDoc("无锡", wuxiDoc);
 const wuxi = JSON.parse(TPCore.api.api_load_city("无锡"));
 check(wuxi.city.lineCount === 4 && wuxi.lines[0].stationCount === 36
   && wuxi.lines[1].stationCount === 21 && wuxi.lines[2].stationCount === 21
-  && wuxi.lines[3].stationCount === 18,
-  "无锡应加载36站的1/S1号线、21站的2/3号线和18站的4号线");
+  && wuxi.lines[3].stationCount === 24,
+  "无锡应加载36站的1/S1号线、21站的2/3号线和24站的4号线");
 const wuxiLine = TPCore.City.fromDict(wuxiDoc).line("wx_m1");
 check(wuxiLine.color === "#DA0A17"
   && wuxiLine.headway_rush === 4 && wuxiLine.headway_normal === 8
@@ -2184,10 +2271,12 @@ check(wuxiLine4.color === "#B14CC1"
   && wuxiLine4.headway_rush === 4 && wuxiLine4.headway_normal === 8
   && wuxiLine4.first_train === "06:00" && wuxiLine4.last_train === "22:30",
   "无锡地铁4号线颜色、班距与运营时间应正确");
-check(wuxiLine4.stations.length === 18
-  && wuxiLine4.travel_minutes.length === 17
+check(wuxiLine4.stations.length === 24
+  && wuxiLine4.stations.slice(18).join("、") === "瑞景道、华庄、交响音乐厅、新安、无锡新区、锡士路"
+  && wuxiLine4.directions[0].label === "锡士路方向"
+  && wuxiLine4.travel_minutes.length === 23
   && wuxiLine4.travel_minutes.every((minutes) => minutes === 3),
-  "无锡地铁4号线站序和区间时长应正确");
+  "无锡地铁4号线站序、延伸段与区间时长应正确");
 check([wuxiLine2, wuxiLine3, wuxiLine4].every(
   (line) => line.headway_rush === 4 && line.headway_normal === 8,
 ), "无锡地铁各线路班距应统一为高峰4分钟、平峰8分钟");

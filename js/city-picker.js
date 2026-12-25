@@ -18,6 +18,7 @@
     东莞: "dongguan",
     佛山: "foshan",
     北京: "beijing",
+    廊坊: "langfang",
     天津: "tianjin",
     呼和浩特: "huhehaote",
     太原: "taiyuan",

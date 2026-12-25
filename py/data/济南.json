@@ -166,9 +166,11 @@
         "川流",
         "临港北路",
         "临空",
-        "机场南"
+        "遥墙机场南",
+        "遥墙机场"
       ],
       "travel_minutes": [
+        3,
         3,
         3,
         3,
@@ -194,8 +196,8 @@
       "ring": false,
       "directions": [
         {
-          "label": "机场南方向",
-          "terminal": "机场南",
+          "label": "遥墙机场方向",
+          "terminal": "遥墙机场",
           "reverse": false
         },
         {
@@ -361,6 +363,60 @@
         {
           "label": "梁王方向",
           "terminal": "梁王",
+          "reverse": false
+        }
+      ],
+      "system": "地铁系统"
+    },
+    {
+      "id": "jn_m6w",
+      "name": "济南轨道交通6号线西段",
+      "short_name": "6号线西段",
+      "type": "metro",
+      "color": "#26BFF0",
+      "color2": "",
+      "operator": "",
+      "stations": [
+        "北坦",
+        "济南站",
+        "经一纬六",
+        "西市场",
+        "老屯",
+        "山东会展中心",
+        "中央公园",
+        "省会大剧院",
+        "济南西站",
+        "医学中心",
+        "孟王庄",
+        "第一医科大学西门"
+      ],
+      "travel_minutes": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "headway_rush": 4,
+      "headway_normal": 8,
+      "first_train": "06:00",
+      "last_train": "22:30",
+      "ring": false,
+      "directions": [
+        {
+          "label": "第一医科大学西门方向",
+          "terminal": "第一医科大学西门",
+          "reverse": false
+        },
+        {
+          "label": "北坦方向",
+          "terminal": "北坦",
           "reverse": false
         }
       ],
@@ -1596,6 +1652,10 @@
       {
         "system": "地铁系统",
         "station": "济南站北"
+      },
+      {
+        "system": "地铁系统",
+        "station": "济南站"
       },
       {
         "system": "国家铁路系统",

@@ -73,6 +73,7 @@ def main() -> int:
     print(f"[√] 城市：{'、'.join(cities)}")
     print(f"[√] 同城组合：{'、'.join(info['combinedCities'])}")
     assert info.get("cityFiles", {}).get("广州") == "广州-佛山", "共用文件城市应映射到 广州-佛山.json"
+    assert info.get("cityFiles", {}).get("廊坊") == "北京", "廊坊应复用北京的数据文件"
     assert info.get("cityFiles", {}).get("嘉兴") == "嘉兴", "嘉兴应映射到独立数据文件"
     assert info.get("cityFiles", {}).get("南昌") == "南昌", "南昌应映射到独立数据文件"
     assert info.get("cityFiles", {}).get("厦门") == "厦门", "厦门应映射到独立数据文件"
@@ -215,6 +216,7 @@ def main() -> int:
     check_hongkong()
     check_macao()
     check_jinan()
+    check_opening_20261225()
     check_chengdu()
     check_color2_direction_and_transfer_merge()
     check_jiaxing()
@@ -761,7 +763,7 @@ def check_wuxi() -> None:
     assert line2["firstTrain"] == "06:00" and line2["lastTrain"] == "22:30"
     assert line3["type"] == "metro" and line3["color"] == "#11B2CB" and line3["stationCount"] == 21
     assert line3["firstTrain"] == "06:00" and line3["lastTrain"] == "22:30"
-    assert line4["type"] == "metro" and line4["color"] == "#B14CC1" and line4["stationCount"] == 18
+    assert line4["type"] == "metro" and line4["color"] == "#B14CC1" and line4["stationCount"] == 24
     assert line4["firstTrain"] == "06:00" and line4["lastTrain"] == "22:30"
     assert all(
         line["headwayText"] == "高峰4分钟一班 / 平峰8分钟一班"
@@ -798,8 +800,10 @@ def check_wuxi() -> None:
         "刘潭", "广石路", "黄巷", "盛岸", "惠山古镇", "青山湾荣院", "河埒口",
         "西园弄", "体育中心", "夏家边", "蠡湖大桥", "大剧院", "五湖大道", "周新苑",
         "市民中心", "吴都路", "丰润道", "博览中心",
+        "瑞景道", "华庄", "交响音乐厅", "新安", "无锡新区", "锡士路",
     ], "无锡地铁4号线站序应与提供的清单一致"
-    assert doc["lines"][3]["travel_minutes"] == [3.0] * 17
+    assert doc["lines"][3]["directions"][0]["label"] == "锡士路方向"
+    assert doc["lines"][3]["travel_minutes"] == [3.0] * 23
     interchange_hints = {
         hint["id"]: hint
         for hint in call("api_transfer_hints", "三阳广场", "wx_m1")["hints"]
@@ -836,7 +840,7 @@ def check_wuxi() -> None:
         }
         assert systems["国家铁路系统"]["station"] == rail_station, \
             f"{station} 应提示转乘国家铁路 {rail_station}"
-    print("[√] 无锡：1/S1、2、3、4号线共96站，班距统一为高峰4/平峰8分钟，4站可转乘国家铁路")
+    print("[√] 无锡：1/S1、2、3、4号线共102站，班距统一为高峰4/平峰8分钟，4站可转乘国家铁路")
 
 
 def check_wenzhou() -> None:
@@ -2324,9 +2328,10 @@ def check_jinan() -> None:
     metro = [
         ("jn_m1", "济南轨道交通1号线", "#B3499B", 11),
         ("jn_m2", "济南轨道交通2号线", "#EFA93D", 19),
-        ("jn_m3", "济南轨道交通3号线", "#18469D", 18),
+        ("jn_m3", "济南轨道交通3号线", "#18469D", 19),
         ("jn_m4", "济南轨道交通4号线", "#2F9248", 33),
         ("jn_m6", "济南轨道交通6号线", "#26BFF0", 17),
+        ("jn_m6w", "济南轨道交通6号线西段", "#26BFF0", 12),
         ("jn_m8", "济南轨道交通8号线", "#62449B", 14),
     ]
     for line_id, name, color, station_count in metro:
@@ -2355,7 +2360,7 @@ def check_jinan() -> None:
     assert yunba["stations"][0] == yunba["stations"][-1] == "徐马"
     assert [item["label"] for item in yunba["directions"]] == ["逆时针", "顺时针"]
     city = call("api_load_city", "济南")
-    assert city["city"]["lineCount"] == 21 and city["city"]["stationCount"] == 356
+    assert city["city"]["lineCount"] == 22 and city["city"]["stationCount"] == 366
     ccw = call("api_reachable", "jn_cloudrail_1", "逆时针", "彭家庄")["stations"]
     assert len(ccw) == 31 and ccw[0] == "历城二中唐冶校区" and ccw[-1] == "唐冶东路", \
         "云巴逆时针应沿站表顺序绕行整圈"
@@ -2375,6 +2380,21 @@ def check_jinan() -> None:
             item["system"] == "国家铁路系统" and item["station"] == rail
             for item in systems
         ), f"{station} 应提示转乘国铁{rail}"
+    line3 = next(item for item in doc["lines"] if item["id"] == "jn_m3")
+    assert line3["stations"][-2:] == ["遥墙机场南", "遥墙机场"], \
+        "济南3号线机场南应更名为遥墙机场南并延伸至遥墙机场"
+    assert line3["directions"][0]["label"] == "遥墙机场方向"
+    line6w = next(item for item in doc["lines"] if item["id"] == "jn_m6w")
+    assert line6w["stations"][0] == "北坦"
+    assert line6w["stations"][-1] == "第一医科大学西门"
+    assert line6w["directions"][0]["label"] == "第一医科大学西门方向"
+    line6w_hints = call("api_transfer_hints", "济南站", "jn_m6w")
+    assert any(item["system"] == "国家铁路系统" and item["station"] == "济南"
+               for item in line6w_hints["stationSystems"]), \
+        "6号线西段济南站应提示转乘国铁济南"
+    assert any(item["id"] == "jn_brt_5" and item["transfer"]
+               for item in line6w_hints["hints"]), \
+        "6号线西段济南站应可跨系统转乘BRT5号线济南站"
     pengjiazhuang = call("api_transfer_hints", "彭家庄", "jn_cloudrail_1")["hints"]
     assert {item["id"] for item in pengjiazhuang if item["transfer"]} >= {"jn_m2", "jn_m4"}, \
         "云巴彭家庄应可跨系统转乘地铁2号线与4号线"
@@ -2439,8 +2459,79 @@ def check_jinan() -> None:
         item["system"] == "国家铁路系统" and item["station"] == "济南东"
         for item in east_brt["stationSystems"]
     ), "济南东站公交西枢纽应提示转乘国铁济南东"
-    print("[√] 济南：6条地铁、1条有轨电车、1条云巴环线、13条BRT共356个去重站点，"
+    print("[√] 济南：7条地铁、1条有轨电车、1条云巴环线、13条BRT共366个去重站点，"
           "国铁与跨系统转乘正常")
+
+
+def check_opening_20261225() -> None:
+    """2026-12-25 新线：北京22号线与14号线红庙、廊坊视图、广州12号线中段与13号线延伸。"""
+    beijing_doc = call("api_city_json", "北京")["city"]
+    check = call("api_validate_city", json.dumps(beijing_doc, ensure_ascii=False))
+    assert check["valid"], f"北京新线应通过校验：{check['errors']}"
+    bj22 = next(line for line in beijing_doc["lines"] if line["id"] == "bj_m22")
+    assert bj22["name"] == "北京地铁22号线" and bj22["color"] == "#F5C1C9"
+    assert bj22["headway_rush"] == 9 and bj22["headway_normal"] == 9
+    assert len(bj22["stations"]) == 20
+    assert bj22["stations"][0] == "红庙" and bj22["stations"][-1] == "平谷"
+    assert bj22["travel_minutes"] == [3.0] * 19
+    assert [item["label"] for item in bj22["directions"]] == ["平谷方向", "红庙方向"]
+    bj14 = next(line for line in beijing_doc["lines"] if line["id"] == "bj_m14")
+    red_idx = bj14["stations"].index("红庙")
+    assert bj14["stations"][red_idx - 1:red_idx + 2] == ["金台路", "红庙", "大望路"]
+    assert len(bj14["travel_minutes"]) == len(bj14["stations"]) - 1 == 33
+    call("api_load_city", "北京")
+    ride22 = call("api_evaluate", json.dumps({
+        "city": "北京",
+        "steps": [{
+            "line_id": "bj_m22", "direction_label": "平谷方向",
+            "from_station": "红庙", "to_station": "平谷", "manual": False,
+        }],
+    }, ensure_ascii=False))["segments"][0]
+    assert ride22["run"] == 57 and ride22["headway"] == "9分钟一班"
+    hints = call("api_transfer_hints", "红庙", "bj_m14")["hints"]
+    assert any(item["id"] == "bj_m22" and not item["transfer"] for item in hints), \
+        "红庙应可同站换乘14号线与22号线"
+    langfang = call("api_load_city", "廊坊")
+    assert langfang["lines"][0]["id"] == "bj_m22", "廊坊复用北京数据时22号线应置顶"
+    assert langfang["city"]["lineCount"] == call("api_load_city", "北京")["city"]["lineCount"]
+    print("[√] 北京：22号线红庙—平谷20站、14号线新增红庙，廊坊视图置顶22号线")
+
+    gz_doc = call("api_city_json", "广州-佛山")["city"]
+    gz_check = call("api_validate_city", json.dumps(gz_doc, ensure_ascii=False))
+    assert gz_check["valid"], f"广州新线应通过校验：{gz_check['errors']}"
+    assert not any(line["id"] == "gz_m12w" for line in gz_doc["lines"]), \
+        "12号线中段开通后不应再保留西段"
+    gz12 = next(line for line in gz_doc["lines"] if line["id"] == "gz_m12")
+    assert len(gz12["stations"]) == 25
+    assert gz12["stations"][0] == "浔峰岗" and gz12["stations"][-1] == "大学城南"
+    assert gz12["stations"][13] == "建设六马路"
+    assert gz12["travel_minutes"] == [3.0] * 24
+    assert ["建设六马路", "淘金"] in gz_doc["aliases"]
+    gz13 = next(line for line in gz_doc["lines"] if line["id"] == "gz_m13")
+    assert len(gz13["stations"]) == 34
+    assert gz13["stations"][:20] == [
+        "鸦岗", "庆丰", "凰岗", "西洲", "槎龙", "松洲", "罗冲围", "西场", "彩虹桥",
+        "纪念堂", "仓边路", "建设六马路", "执信", "梅东路", "花城广场北", "冼村",
+        "石牌南", "暨大", "员村山顶", "天河公园",
+    ]
+    assert gz13["stations"][-1] == "新沙"
+    assert gz13["travel_minutes"][:19] == [3.0] * 19
+    assert [item["label"] for item in gz13["directions"]] == ["新沙方向", "鸦岗方向"]
+    call("api_load_city", "广州-佛山")
+    ride12 = call("api_evaluate", json.dumps({
+        "city": "广州-佛山",
+        "steps": [{
+            "line_id": "gz_m12", "direction_label": "大学城南方向",
+            "from_station": "浔峰岗", "to_station": "大学城南", "manual": False,
+        }],
+    }, ensure_ascii=False))["segments"][0]
+    assert ride12["run"] == 72 and ride12["stopCount"] == 24
+    hints = call("api_transfer_hints", "建设六马路", "gz_m12")["hints"]
+    assert any(item["id"] == "gz_m5" and not item["transfer"]
+               and item["boardStation"] == "淘金" for item in hints), \
+        "建设六马路应通过同站异名换乘5号线淘金"
+    print("[√] 广州：12号线合并为浔峰岗—大学城南25站，13号线延伸至鸦岗，"
+          "建设六马路与淘金同站异名换乘")
 
 
 def check_chengdu() -> None:
